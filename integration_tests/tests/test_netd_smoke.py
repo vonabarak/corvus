@@ -301,19 +301,49 @@ class TestNetdDeclarative(SingleNodeCase):
         assert b"10.189.0.1/24" not in addr.stdout
         agent.delete_network(name)
 
-    def test_apply_network_nat_installs_masquerade(self, agent: NetdClient) -> None:
-        """applyNetwork with nat.enabled adds a masquerade rule."""
+    @pytest.mark.parametrize(
+        "existing_network", [False, True], ids=["create", "update"]
+    )
+    def test_apply_network_nat_installs_masquerade(
+        self, agent: NetdClient, existing_network: bool
+    ) -> None:
+        """Applying NAT enables IPv4 forwarding and reapply repairs drift."""
         name = "corvus-br-n"
         subnet = "10.188.0.0/24"
         node = self.node
+        proc_path = "/proc/sys/net/ipv4/ip_forward"
+        before = node.run(f"cat {proc_path}").stdout.strip()
+        cidr = "10.188.0.1/24"
+        nat_spec = _network_spec(name, cidr=cidr, nat_enabled=True)
 
-        agent.apply_network(_network_spec(name, cidr="10.188.0.1/24", nat_enabled=True))
+        try:
+            agent.set_ip_forwarding(enabled=False, family="v4")
+            if existing_network:
+                agent.apply_network(_network_spec(name, cidr=cidr))
+                assert node.run(f"cat {proc_path}").stdout.strip() == b"0"
 
-        table = node.run("sudo nft list table inet corvus_fw")
-        assert b"masquerade" in table.stdout
-        # nft renders 10.188.0.1/24 as the implied network 10.188.0.0/24.
-        assert subnet.encode() in table.stdout or b"10.188.0.1" in table.stdout
-        agent.delete_network(name)
+            agent.apply_network(nat_spec)
+            assert node.run(f"cat {proc_path}").stdout.strip() == b"1"
+            table = node.run("sudo nft -a list table inet corvus_fw").stdout
+            assert b"masquerade" in table
+            # nft may render the CIDR as the implied network address.
+            assert subnet.encode() in table or b"10.188.0.1" in table
+            mac_path = f"/sys/class/net/{name}/address"
+            mac = node.run(f"cat {mac_path}").stdout
+
+            agent.set_ip_forwarding(enabled=False, family="v4")
+            agent.apply_network(nat_spec)
+            assert node.run(f"cat {proc_path}").stdout.strip() == b"1"
+            assert node.run(f"cat {mac_path}").stdout == mac
+            assert node.run("sudo nft -a list table inet corvus_fw").stdout == table
+
+            agent.delete_network(name)
+            assert node.run(f"cat {proc_path}").stdout.strip() == b"1"
+        finally:
+            try:
+                agent.delete_network(name)
+            finally:
+                agent.set_ip_forwarding(enabled=before == b"1", family="v4")
 
     def test_apply_network_dhcp_spawns_dnsmasq(self, agent: NetdClient) -> None:
         """applyNetwork with dhcp.enabled spawns dnsmasq."""

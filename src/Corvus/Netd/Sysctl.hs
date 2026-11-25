@@ -8,15 +8,15 @@
 -- `kernel.unprivileged_userns_clone`, `kernel.modules_disabled`)
 -- to weaken the host. Every kernel param the daemon legitimately
 -- needs gets its own typed wrapper here.
---
--- Phase 2 ships just 'setIpForwarding'. New knobs (e.g.
--- @net.bridge.bridge-nf-call-iptables=0@, IPv6-equivalents) land
--- as additional named functions as the agent grows.
 module Corvus.Netd.Sysctl
   ( NetFamily (..)
+  , ensureIpForwarding
   , setIpForwarding
   )
 where
+
+import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
 
 -- | IP family selector. Mirrors the schema's @NetFamily@ enum so
 -- the cap impl can pass it through without an extra conversion.
@@ -35,6 +35,16 @@ setIpForwarding enabled family = do
   let path = procPath family
       value = if enabled then "1" else "0"
   writeFile path value
-  where
-    procPath V4 = "/proc/sys/net/ipv4/ip_forward"
-    procPath V6 = "/proc/sys/net/ipv6/conf/all/forwarding"
+
+-- | Enable forwarding if it is currently disabled.
+ensureIpForwarding :: NetFamily -> IO ()
+ensureIpForwarding family = do
+  value <- T.strip <$> TIO.readFile (procPath family)
+  case value of
+    "0" -> setIpForwarding True family
+    "1" -> pure ()
+    _ -> ioError (userError ("unexpected forwarding value: " <> show value))
+
+procPath :: NetFamily -> FilePath
+procPath V4 = "/proc/sys/net/ipv4/ip_forward"
+procPath V6 = "/proc/sys/net/ipv6/conf/all/forwarding"

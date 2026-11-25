@@ -124,6 +124,11 @@ is neither the owner nor a peer of the network. See
 2. VMs with `managed` interfaces get a persistent TAP attached to the bridge at VM start time (`applyTap`); the kernel grants the daemon's uid reopen rights to the TAP, and QEMU opens it from the host process world.
 3. `crv network stop` asks the agent to delete the bridge, dnsmasq, and firewall rules in one step. Running VMs using this network must be stopped first.
 
+Whenever `corvus-netd` applies a NAT-enabled network, it checks the host's
+`net.ipv4.ip_forward` setting and enables it if needed. This includes replay
+of running networks when the daemon reconnects. Forwarding is a shared runtime
+setting and stays enabled when NAT is removed, the network stops, or netd exits.
+
 ## Network Interfaces
 
 Each VM can have multiple network interfaces, each with its own type and configuration.

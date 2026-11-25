@@ -67,6 +67,7 @@ import qualified Corvus.Netd.IpLink as IpLink
 import qualified Corvus.Netd.Ledger as L
 import Corvus.Netd.Nftables (NftError (..), RuleHandle)
 import qualified Corvus.Netd.Nftables as Nft
+import qualified Corvus.Netd.Sysctl as Sys
 import Data.Foldable (for_)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
@@ -160,6 +161,9 @@ instance E.Exception NetworkError
 applyNetwork :: Ledger -> NetworkSpec -> IO (Either NetworkError NetworkInfo)
 applyNetwork ledger spec = E.try @NetworkError $ do
   validateName (nsName spec)
+  when (natEnabled (nsNat spec)) $
+    E.catch @IOError (Sys.ensureIpForwarding Sys.V4) $ \err ->
+      E.throwIO (KernelFailure ("ensure net.ipv4.ip_forward: " <> T.pack (show err)))
   current <- atomically $ Map.lookup (nsName spec) <$> L.readNetworks ledger
   case current of
     Nothing -> createFromScratch ledger spec
