@@ -10,10 +10,10 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from corvus_image_builder.bundle import bundle
-from corvus_image_builder.core import BuildContext
-from corvus_image_builder.gentoo import Settings
-from corvus_image_builder.gentoo.builders import (
+from imgkiln.bundle import bundle
+from imgkiln.core import BuildContext
+from imgkiln.gentoo import Settings
+from imgkiln.gentoo.builders import (
     BuilderFinalizeStage,
     BuilderIdentityStage,
     MuslBuilderToolsStage,
@@ -124,7 +124,10 @@ def test_builder_cleanup_preserves_underlying_cache_mountpoints(
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: str(p.relative_to(DIRECTORY)))
 def test_standalone_recipe_plan(script: Path, tmp_path: Path) -> None:
     archive = tmp_path / "build.pyz"
-    bundle(script, archive)
+    modules = (
+        ("development.py",) if (script.parent / "development.py").is_file() else ()
+    )
+    bundle(script, archive, include_modules=modules)
     result = subprocess.run(
         [sys.executable, "-I", str(archive)],
         cwd=tmp_path,

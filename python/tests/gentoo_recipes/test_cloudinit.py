@@ -7,10 +7,10 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from corvus_image_builder.bundle import bundle
-from corvus_image_builder.core import BuildContext
-from corvus_image_builder.gentoo import Settings
-from corvus_image_builder.gentoo.cloudinit import CloudInitStage
+from imgkiln.bundle import bundle
+from imgkiln.core import BuildContext
+from imgkiln.gentoo import Settings
+from imgkiln.gentoo.cloudinit import CloudInitStage
 
 import yaml
 

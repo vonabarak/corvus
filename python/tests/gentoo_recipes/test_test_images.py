@@ -8,9 +8,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
-from corvus_image_builder.bundle import bundle
-from corvus_image_builder.core import BuildContext, BuildManager, CommandRunner
-from corvus_image_builder.gentoo import (
+from imgkiln.bundle import bundle
+from imgkiln.core import BuildContext, BuildManager, CommandRunner
+from imgkiln.gentoo import (
     BootloaderStage,
     ChrootEnvironmentStage,
     DiskStage,
@@ -20,8 +20,8 @@ from corvus_image_builder.gentoo import (
     WorkspaceStage,
     remove,
 )
-from corvus_image_builder.gentoo.mounts import Mounts
-from corvus_image_builder.portage import InstallRequest, PortageBackend
+from imgkiln.gentoo.mounts import Mounts
+from imgkiln.portage import InstallRequest, PortageBackend
 
 import yaml
 
@@ -57,8 +57,9 @@ def test_workspace_normalizes_restrictive_umask_and_restores_it(
 @pytest.mark.parametrize("flavor", ["corvus-test-node", "corvus-test-vm"])
 def test_standalone_bundle_and_recipe_contract(flavor: str, tmp_path: Path) -> None:
     first, second = tmp_path / "first.pyz", tmp_path / "second.pyz"
-    bundle(DIRECTORY / flavor / "build.py", first)
-    bundle(DIRECTORY / flavor / "build.py", second)
+    modules = ("development.py",) if flavor == "corvus-test-node" else ()
+    bundle(DIRECTORY / flavor / "build.py", first, include_modules=modules)
+    bundle(DIRECTORY / flavor / "build.py", second, include_modules=modules)
     assert first.read_bytes() == second.read_bytes()
     result = subprocess.run(
         [sys.executable, "-I", str(first)],
@@ -247,7 +248,7 @@ def test_immutable_cleanup_verifies_before_stripping(
 
 @pytest.mark.parametrize("fail", [False, True])
 def test_postgresql_stops_before_releasing_runtime(tmp_path: Path, fail: bool) -> None:
-    script = runpy.run_path(str(DIRECTORY / "corvus-test-node/build.py"))
+    script = runpy.run_path(str(DIRECTORY / "common/development.py"))
     runner = Mock(spec=CommandRunner)
     context = BuildContext(tmp_path, runner)
     stopped: list[object] = []
@@ -334,7 +335,7 @@ def test_vm_partition_and_kernel_argument_settings(tmp_path: Path) -> None:
         kernel_args=("net.ifnames=0",),
     )
     with (
-        patch("corvus_image_builder.gentoo.disk.mount_image"),
+        patch("imgkiln.gentoo.disk.mount_image"),
         patch.object(Path, "exists", return_value=True),
     ):
         DiskStage(settings).execute(context)

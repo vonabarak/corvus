@@ -1,8 +1,8 @@
 import os
 from pathlib import Path
 
-from corvus_image_builder.core import BuildContext, BuildManager, ImageRecipe
-from corvus_image_builder.gentoo import (
+from imgkiln.core import BuildContext, BuildManager, ImageRecipe
+from imgkiln.gentoo import (
     ChrootEnvironmentStage,
     ExistingImageStage,
     FinalizeStage,
@@ -10,7 +10,7 @@ from corvus_image_builder.gentoo import (
     Settings,
     WorkspaceStage,
 )
-from corvus_image_builder.gentoo.cloudinit import CloudInitStage
+from imgkiln.gentoo.cloudinit import CloudInitStage
 
 
 def build_recipe(settings: Settings) -> ImageRecipe:

@@ -1,9 +1,9 @@
 import os
 from pathlib import Path
 
-from corvus_image_builder.core import BuildContext, BuildManager, ImageRecipe
-from corvus_image_builder.gentoo import RepositoryStage, Settings
-from corvus_image_builder.gentoo.builders import (
+from imgkiln.core import BuildContext, BuildManager, ImageRecipe
+from imgkiln.gentoo import RepositoryStage, Settings
+from imgkiln.gentoo.builders import (
     BuilderIdentityStage,
     BuilderToolsStage,
     BuilderWorkspaceStage,

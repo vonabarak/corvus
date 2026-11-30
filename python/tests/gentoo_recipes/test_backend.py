@@ -6,10 +6,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
-from corvus_image_builder.bundle import bundle
-from corvus_image_builder.core import BuildContext, BuildManager, CommandRunner
-from corvus_image_builder.gentoo import Settings
-from corvus_image_builder.portage import InstallRequest, PortageBackend
+from imgkiln.bundle import bundle
+from imgkiln.core import BuildContext, BuildManager, CommandRunner
+from imgkiln.gentoo import Settings
+from imgkiln.portage import InstallRequest, PortageBackend
 
 ROOT = Path(__file__).resolve().parents[3]
 headless = runpy.run_path(
@@ -62,7 +62,7 @@ def test_bundle_deterministic(tmp_path: Path) -> None:
 
 
 def test_bootloader_uses_produced_kernel(tmp_path: Path) -> None:
-    from corvus_image_builder.gentoo import BootloaderStage
+    from imgkiln.gentoo import BootloaderStage
 
     runner = Mock(spec=CommandRunner)
     root = tmp_path / "image"
@@ -80,7 +80,7 @@ def test_bootloader_uses_produced_kernel(tmp_path: Path) -> None:
 
 
 def test_finalize_preserves_writable_temporary_directories(tmp_path: Path) -> None:
-    from corvus_image_builder.gentoo import FinalizeStage
+    from imgkiln.gentoo import FinalizeStage
 
     root = tmp_path / "image"
     for relative in ("tmp", "var/tmp", "etc/ssh", "var/log"):
@@ -183,7 +183,7 @@ def test_settings_reject_mixed_variants(tmp_path: Path) -> None:
 def test_repository_sync_scopes_keyserver_adapter(tmp_path: Path) -> None:
     import subprocess
 
-    from corvus_image_builder.gentoo import RepositoryStage
+    from imgkiln.gentoo import RepositoryStage
 
     executable = tmp_path / "real-gemato"
     executable.write_text(
@@ -238,7 +238,7 @@ def test_repository_sync_scopes_keyserver_adapter(tmp_path: Path) -> None:
 def test_repository_sync_retries_and_stops_on_failure(
     tmp_path: Path, failing_command: str, persistent: bool
 ) -> None:
-    from corvus_image_builder.gentoo import RepositoryStage
+    from imgkiln.gentoo import RepositoryStage
 
     attempts = 0
 
@@ -254,7 +254,7 @@ def test_repository_sync_retries_and_stops_on_failure(
     stage = RepositoryStage(Settings(tmp_path, tmp_path, tmp_path))
     with (
         patch("shutil.which", return_value="/usr/bin/gemato"),
-        patch("corvus_image_builder.gentoo.repository.time.sleep") as sleep,
+        patch("imgkiln.gentoo.repository.time.sleep") as sleep,
     ):
         context = BuildContext(tmp_path, runner=runner)
         if persistent:
@@ -346,7 +346,7 @@ def test_make_keyserver_default_and_environment(keyserver: str | None) -> None:
 
 
 def test_openrc_configuration(tmp_path: Path) -> None:
-    from corvus_image_builder.gentoo import OpenRCConfigurationStage
+    from imgkiln.gentoo import OpenRCConfigurationStage
 
     for relative in (
         "etc/conf.d/hwclock",
@@ -383,13 +383,13 @@ def test_openrc_configuration(tmp_path: Path) -> None:
 
 
 def test_musl_system_install_avoids_glibc_bootstrap(tmp_path: Path) -> None:
-    from corvus_image_builder.gentoo import MuslPackageInstallStage
+    from imgkiln.gentoo import MuslPackageInstallStage
 
     stage = MuslPackageInstallStage(
         Settings(tmp_path, tmp_path, tmp_path, libc="musl", init="openrc")
     )
     with (
-        patch("corvus_image_builder.gentoo.packages.write") as write,
+        patch("imgkiln.gentoo.packages.write") as write,
         patch.object(stage, "packages") as packages,
     ):
         stage.install_system(BuildContext(tmp_path))

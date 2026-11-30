@@ -47,9 +47,10 @@ desktop = [
     "PySide6>=6.6",
     "pyte>=0.8",
 ]
-# Developer-only lint/type-check tools. Keep these in the same environment as
-# the project and its test dependencies so mypy resolves their annotations.
+# Image-recipe and lint/type-check tools. Keep these in the same environment
+# as the project and its test dependencies so mypy resolves their annotations.
 dev = [
+    "imgkiln @ https://github.com/vonabarak/imgkiln/releases/download/v0.1.0/imgkiln-0.1.0.tar.gz#sha256=269647707c2e1baeec0612a5ea0770f2a046a4e200e23e5f4060a27c40d13269",
     "jsonschema>=4.18",
     "mypy",
     "ruff",
@@ -78,8 +79,6 @@ packages = [
     "corvus_client",
     "corvus_client._async",
     "corvus_client._sync",
-    "corvus_image_builder",
-    "corvus_image_builder.gentoo",
     "corvus_admin",
     "corvus_test_harness",
     "corvus_web",
@@ -95,7 +94,6 @@ packages = [
 corvus_client = "python/corvus_client"
 "corvus_client._async" = "python/corvus_client/_async"
 "corvus_client._sync" = "python/corvus_client/_sync"
-corvus_image_builder = "python/corvus_image_builder"
 corvus_admin = "python/corvus_admin"
 corvus_test_harness = "integration_tests/corvus_test_harness"
 corvus_web = "python/corvus_web"
@@ -244,7 +242,3 @@ markers = [
 # count and the one-test TestWindows class lands at the tail of the
 # queue, defeating longest-pole-first scheduling.
 addopts = "--dist=loadscope --no-loadscope-reorder --import-mode=importlib"
-
-[[tool.mypy.overrides]]
-module = ["corvus_image_builder.portage", "corvus_image_builder.gentoo.workspace"]
-disallow_any_explicit = false

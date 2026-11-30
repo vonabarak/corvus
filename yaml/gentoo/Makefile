@@ -136,13 +136,13 @@ latest-sha256:
 	if [ -z "$$file" ]; then exit 1; fi; \
 	$(LATEST_SHA256_SH)
 
-PYTHON ?= python3
-BUNDLE_PYTHON = $(if $(wildcard ../../python/corvus_image_builder/__init__.py),PYTHONPATH=../../python) "$(PYTHON)"
+PYTHON ?= $(if $(wildcard ../../.venv/bin/python),$(abspath ../../.venv/bin/python),python3)
+BUNDLE_MODULES = $(if $(filter corvus-test corvus-test-node,$(IMAGE)),--include-module development.py)
 SCRIPTS := $(wildcard $(IMAGE)/build*.py)
 .PHONY: bundle plan test
 bundle:
-	$(foreach script,$(SCRIPTS),$(BUNDLE_PYTHON) -m corvus_image_builder.bundle $(script) $(script:.py=.pyz) &&) true
+	$(foreach script,$(SCRIPTS),"$(PYTHON)" -m imgkiln.bundle $(script) $(script:.py=.pyz) $(BUNDLE_MODULES) &&) true
 plan: bundle
-	$(foreach script,$(SCRIPTS),IMAGE_BUILD_PLAN=1 $(PYTHON) $(script:.py=.pyz);)
+	$(foreach script,$(SCRIPTS),IMAGE_BUILD_PLAN=1 "$(PYTHON)" -I $(script:.py=.pyz);)
 test:
-	PYTHONPATH=../../python $(PYTHON) -m pytest ../../python/tests/corvus_image_builder
+	"$(PYTHON)" -m pytest ../../python/tests/gentoo_recipes

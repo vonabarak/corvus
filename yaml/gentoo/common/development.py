@@ -1,8 +1,7 @@
 """Shared development database and nested-network configuration stages."""
 
-from ..core import BuildContext
-from ._files import write
-from .base import GentooStage
+from imgkiln.core import BuildContext
+from imgkiln.gentoo import GentooStage, write
 
 
 class PostgreSQLInitializationStage(GentooStage):

@@ -45,7 +45,7 @@ publication. `image-check` checks every declared output without publishing.
 removes reusable download caches where declared. Published resources, runtime
 VMs, writable disks, SSH keys, and caches survive ordinary cleanup.
 
-Gentoo recipes use the [Python stage library](image-builder.md) in
+[Corvus Gentoo recipes](image-builder.md) use Imgkiln and live in
 `yaml/gentoo/`. Each recipe owns its YAML, build scripts, and private assets;
 `common/` holds shared assets. Headless recipes publish base and cloud-init
 images with BIOS/UEFI templates. The top-level image targets use these recipes.
@@ -142,9 +142,9 @@ fresh helper for another build rather than rerunning over preserved mounts.
 Each recipe lives in its own directory under `yaml/gentoo/`, with its YAML,
 Python entry point, and recipe-specific assets. Shared assets live in `common/`.
 The headless recipes use separate `build-base.py` and `build-cloudinit.py` scripts.
-The Makefile bundles these scripts with `python/corvus_image_builder` into standalone
+The Makefile bundles these scripts with Imgkiln into standalone
 `.pyz` files before publication. See the [Gentoo build guide](../yaml/gentoo/README.md)
-and [builder architecture](image-builder.md).
+and [Corvus Gentoo recipe guide](image-builder.md).
 
 Both runtimes refresh repository metadata before package selection and use UTC,
 localhost defaults, locked root passwords, and fresh machine/SSH identities.

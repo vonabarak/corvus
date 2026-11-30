@@ -5,8 +5,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from corvus_image_builder.core import BuildContext, BuildManager, ImageRecipe
-from corvus_image_builder.gentoo import (
+from imgkiln.core import BuildContext, BuildManager, ImageRecipe
+from imgkiln.gentoo import (
     BootloaderStage,
     ChrootEnvironmentStage,
     DiskStage,
@@ -21,7 +21,7 @@ from corvus_image_builder.gentoo import (
     remove,
     write,
 )
-from corvus_image_builder.portage import PortageBackend
+from imgkiln.portage import PortageBackend
 
 
 class TestVmRepository(RepositoryStage):

@@ -3,8 +3,12 @@
 import os
 from pathlib import Path
 
-from corvus_image_builder.core import BuildContext, BuildManager, ImageRecipe
-from corvus_image_builder.gentoo import (
+from development import (
+    PostgreSQLInitializationStage,
+    VdeNetworkConfigurationStage,
+)
+from imgkiln.core import BuildContext, BuildManager, ImageRecipe
+from imgkiln.gentoo import (
     ChrootEnvironmentStage,
     ExistingImageStage,
     FinalizeStage,
@@ -16,11 +20,7 @@ from corvus_image_builder.gentoo import (
     link,
     write,
 )
-from corvus_image_builder.gentoo.development import (
-    PostgreSQLInitializationStage,
-    VdeNetworkConfigurationStage,
-)
-from corvus_image_builder.portage import InstallRequest, PortageBackend
+from imgkiln.portage import InstallRequest, PortageBackend
 
 
 class DevelopmentRepository(RepositoryStage):
