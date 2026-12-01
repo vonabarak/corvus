@@ -3,10 +3,10 @@ from pathlib import Path
 
 from imgkiln.core import BuildContext, BuildManager, ImageRecipe
 from imgkiln.gentoo import (
+    CachedRepositoryStage,
     ChrootEnvironmentStage,
     ExistingImageStage,
     FinalizeStage,
-    RepositoryStage,
     Settings,
     WorkspaceStage,
 )
@@ -19,7 +19,7 @@ def build_recipe(settings: Settings) -> ImageRecipe:
             stage(settings)
             for stage in (
                 WorkspaceStage,
-                RepositoryStage,
+                CachedRepositoryStage,
                 ExistingImageStage,
                 ChrootEnvironmentStage,
                 CloudInitStage,

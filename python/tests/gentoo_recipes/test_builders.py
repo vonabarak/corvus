@@ -2,17 +2,19 @@
 
 import errno
 import hashlib
+import importlib
 import os
+import runpy
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from imgkiln.bundle import bundle
 from imgkiln.core import BuildContext
-from imgkiln.gentoo import Settings
+from imgkiln.gentoo import CachedRepositoryStage, Settings
 from imgkiln.gentoo.builders import (
     BuilderFinalizeStage,
     BuilderIdentityStage,
@@ -138,7 +140,11 @@ def test_standalone_recipe_plan(script: Path, tmp_path: Path) -> None:
     )
     stages = result.stdout.splitlines()
     assert "Workspace" in stages[0]
-    assert any("Repository" in stage for stage in stages)
+    assert stages[1] == {
+        "corvus-test": "DevelopmentRepository",
+        "corvus-test-node": "NodeRepository",
+        "corvus-test-vm": "TestVmRepository",
+    }.get(script.parent.name, "CachedRepositoryStage")
     assert len(stages) >= 4
 
 
@@ -206,3 +212,59 @@ def test_stage3_rejects_corrupt_download(
         stage.execute(BuildContext(tmp_path / "root"))
     command.assert_not_called()
     assert not list((cache / "distfiles").iterdir())
+
+
+def test_overlay_sync_after_cached_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(DIRECTORY / "common"))
+    development = importlib.import_module("development")
+
+    calls = Mock()
+    monkeypatch.setattr(CachedRepositoryStage, "execute", calls.cached_stage)
+    monkeypatch.setattr("development.write", calls.write)
+    stage = development.OverlayRepositoryStage(
+        Settings(Path("/dev/vdb"), tmp_path, None)
+    )
+    monkeypatch.setattr(stage, "command", calls.command)
+    context = BuildContext(tmp_path)
+
+    stage.execute(context)
+
+    config = calls.write.call_args.args[1]
+    assert config.count("auto-sync = no") == 2
+    assert calls.mock_calls[1:] == [
+        call.cached_stage(context),
+        call.command(context, "emaint", "sync", "--repo", "vonabarak"),
+        call.command(context, "emaint", "sync", "--repo", "haskell"),
+    ]
+
+
+def test_glibc_builder_replaces_bootstrap_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recipe = runpy.run_path(str(DIRECTORY / "glibc-systemd-builder-cloudinit/build.py"))
+    source = tmp_path / "cached"
+    source.mkdir()
+    (source / "Manifest").write_text("verified tree")
+    root = tmp_path / "builder"
+    destination = root / "var/db/repos/gentoo"
+    destination.mkdir(parents=True)
+    (destination / "stale").touch()
+    copytree = shutil.copytree
+
+    def copy_selected_tree(
+        path: Path, target: Path, *, symlinks: bool, dirs_exist_ok: bool
+    ) -> None:
+        assert path == Path("/var/db/repos/gentoo")
+        assert target == destination
+        monkeypatch.setattr(shutil, "copytree", copytree)
+        copytree(source, target, symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
+
+    monkeypatch.setattr(shutil, "copytree", copy_selected_tree)
+    stage = recipe["CachedBuilderIdentityStage"](
+        Settings(Path("/dev/vdb"), tmp_path / "cache", None)
+    )
+    stage.clean(BuildContext(root))
+    assert sorted(path.name for path in destination.iterdir()) == ["Manifest"]
+    assert (destination / "Manifest").read_text() == "verified tree"

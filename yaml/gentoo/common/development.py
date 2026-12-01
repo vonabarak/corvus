@@ -1,7 +1,9 @@
 """Shared development database and nested-network configuration stages."""
 
+from pathlib import Path
+
 from imgkiln.core import BuildContext
-from imgkiln.gentoo import GentooStage, write
+from imgkiln.gentoo import CachedRepositoryStage, GentooStage, write
 
 
 class PostgreSQLInitializationStage(GentooStage):
@@ -156,3 +158,28 @@ class VdeNetworkConfigurationStage(GentooStage):
             "dnsmasq.service",
         )
         context.artifacts["network"] = root
+
+
+class OverlayRepositoryStage(CachedRepositoryStage):
+    """Prepare the Gentoo tree and sync the build-specific Git overlays."""
+
+    def execute(self, context: BuildContext) -> None:
+        write(
+            Path("/etc/portage/repos.conf/corvus.conf"),
+            (
+                "[vonabarak]\n"
+                "location = /var/db/repos/vonabarak\n"
+                "sync-type = git\n"
+                "auto-sync = no\n"
+                "sync-uri = https://github.com/vonabarak/gentoo.git\n"
+                "\n"
+                "[haskell]\n"
+                "location = /var/db/repos/haskell\n"
+                "sync-type = git\n"
+                "auto-sync = no\n"
+                "sync-uri = https://github.com/gentoo-haskell/gentoo-haskell.git\n"
+            ),
+        )
+        super().execute(context)
+        for overlay in ("vonabarak", "haskell"):
+            self.command(context, "emaint", "sync", "--repo", overlay)

@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from development import (
+    OverlayRepositoryStage,
     PostgreSQLInitializationStage,
     VdeNetworkConfigurationStage,
 )
@@ -16,7 +17,6 @@ from imgkiln.gentoo import (
     FinalizeStage,
     GentooStage,
     PackageInstallStage,
-    RepositoryStage,
     Settings,
     WorkspaceStage,
     link,
@@ -35,24 +35,10 @@ class NodeWorkspace(WorkspaceStage):
             )
 
 
-class NodeRepository(RepositoryStage):
+class NodeRepository(OverlayRepositoryStage):
     """Install the node's overlay and package policy before syncing repositories."""
 
     def execute(self, context: BuildContext) -> None:
-        write(
-            Path("/etc/portage/repos.conf/corvus.conf"),
-            (
-                "[vonabarak]\n"
-                "location = /var/db/repos/vonabarak\n"
-                "sync-type = git\n"
-                "sync-uri = https://github.com/vonabarak/gentoo.git\n"
-                "\n"
-                "[haskell]\n"
-                "location = /var/db/repos/haskell\n"
-                "sync-type = git\n"
-                "sync-uri = https://github.com/gentoo-haskell/gentoo-haskell.git\n"
-            ),
-        )
         write(
             Path("/etc/portage/package.use/corvus"),
             (

@@ -1,13 +1,29 @@
 import os
+import shutil
 from pathlib import Path
 
 from imgkiln.core import BuildContext, BuildManager, ImageRecipe
-from imgkiln.gentoo import RepositoryStage, Settings
+from imgkiln.gentoo import CachedRepositoryStage, Settings, remove
 from imgkiln.gentoo.builders import (
     BuilderIdentityStage,
     BuilderToolsStage,
     BuilderWorkspaceStage,
 )
+
+
+class CachedBuilderIdentityStage(BuilderIdentityStage):
+    """Keep the selected Gentoo tree on the builder disk."""
+
+    def clean(self, context: BuildContext) -> None:
+        super().clean(context)
+        relative = "var/db/repos/gentoo"
+        remove(context.root, relative, keep_directory=True)
+        shutil.copytree(
+            Path("/") / relative,
+            context.root / relative,
+            symlinks=True,
+            dirs_exist_ok=True,
+        )
 
 
 def build_recipe(settings):
@@ -16,9 +32,9 @@ def build_recipe(settings):
             stage(settings)
             for stage in (
                 BuilderWorkspaceStage,
-                RepositoryStage,
+                CachedRepositoryStage,
                 BuilderToolsStage,
-                BuilderIdentityStage,
+                CachedBuilderIdentityStage,
             )
         ]
     )

@@ -2,9 +2,13 @@
 
 Each recipe directory contains its YAML pipeline, Python build entry points,
 and private assets. Shared kernel configuration lives in `common/kernel`.
-The recipes use [Imgkiln](https://github.com/vonabarak/imgkiln). Run
-`make -C ../.. venv` to install it in the Corvus development environment, or
-install `dev-python/imgkiln` for system Python on Gentoo.
+The recipes use [Imgkiln](https://github.com/vonabarak/imgkiln). Install Git and run
+`make -C ../.. venv` to install Imgkiln from its main branch. When refreshing an
+existing environment, use:
+
+```sh
+../../.venv/bin/python -m pip install --force-reinstall --no-deps 'imgkiln @ git+https://github.com/vonabarak/imgkiln.git@main'
+```
 
 Use `make build IMAGE=glibc-systemd-headless` from this directory, or
 `make image IMAGE=gentoo-glibc-systemd-headless` from the repository root.

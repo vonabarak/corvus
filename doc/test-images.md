@@ -125,7 +125,8 @@ Unsupported discard emits a warning and does not fail the build; image
 compaction remains enabled separately. Offline glibc and musl builds
 run in the helper VM's main mount namespace. Successful builds release tracked
 mounts in reverse order; failed builds and HUP/INT/TERM interruptions preserve
-existing mounts, workspaces, and any active build PostgreSQL process for debugging.
+workspaces and selected mounts for debugging. Imgkiln releases the cached
+repository bind and the associated target mounts before releasing the cache lock.
 Bind destinations use private propagation so target mount events do not propagate
 back to their source mounts. All Gentoo build recipes use `cleanup: onSuccess`,
 retaining the helper VM and artifact disk on failure.
@@ -146,8 +147,9 @@ The Makefile bundles these scripts with Imgkiln into standalone
 `.pyz` files before publication. See the [Gentoo build guide](../yaml/gentoo/README.md)
 and [Corvus Gentoo recipe guide](image-builder.md).
 
-Both runtimes refresh repository metadata before package selection and use UTC,
-localhost defaults, locked root passwords, and fresh machine/SSH identities.
+Both builds select a cached or freshly synced repository before package selection.
+The runtime images use UTC, localhost defaults, locked root passwords, and fresh
+machine and SSH identities.
 Cloud-init variants share NoCloud, the default user, and root growth settings.
 All four end-user cloud-init templates inject the `corvus` SSH key and run
 `passwd -d root` on first boot, enabling passwordless root console login. This
@@ -263,6 +265,7 @@ Portage manages the package category directories and indexes inside each variant
 │   ├── x86-64/      # Downloaded official glibc binary packages
 │   └── x86-64_musl/ # Downloaded official musl binary packages
 ├── distfiles/       # Shared source downloads and bootstrap stage archives
+├── portage/         # Verified Gentoo tree generations selected by current
 └── kernels/         # Compiled kernel archives
 ```
 
@@ -281,8 +284,14 @@ For direct CLI builds, pass `--var cache_dir=/srv/corvus-cache` to each consumin
 recipe. Distfiles, downloaded official binaries, and locally compiled packages
 are cached separately inside this directory. Every package installation uses
 `--buildpkg`; `emerge-webrsync -k` also keeps repository snapshots and their
-verification files in the distfiles cache. Subsequent builds reuse cached files
-while checking for current snapshots. Built kernels and modules are stored under
+verification files in the distfiles cache. Python bake stages reuse the verified
+tree at `portage/current/gentoo` when its repository timestamp is at most 24 hours
+old. A missing, invalid, or older tree triggers signed snapshot and rsync
+refresh. Imgkiln publishes the refreshed tree under the workspace lock and
+bind-mounts the selected tree read-only. The initial cloud-init guest-agent
+bootstrap can still fetch its own snapshot before Python provisioning starts.
+
+Built kernels and modules are stored under
 `kernels/` as `kernel-<ebuild-version>-<config-sha256>.tar.gz`. The shared kernel
 script restores matching archives into the target instead of compiling again;
 the latest stable amd64 ebuild in the local repository selects the source version.
@@ -357,9 +366,9 @@ provisioning honors them.
 
 The intermediate builder retains `/var/db/repos` on its filesystem so the
 from-scratch build can use it. The new headless root has an empty repository
-directory. Cloud-init builds mount that directory as tmpfs; development builds
-sync repositories and overlays on helper tmpfs and bind it into the artifact, so their
-published disks contain no Portage tree. The bake host exposes caches at
+directory. During provisioning, the helper binds the Gentoo cache and any build-specific
+Git overlays into the target. The published disks contain no Portage tree. The
+bake host exposes caches at
 `/mnt/corvus-cache` and temporary `/var/cache` bind mounts. The development VM also receives the cache share, with an optional
 systemd automount at `/mnt/corvus-cache`. Its Portage configuration points directly
 to `distfiles`, `packages/x86-64`, and `binhost/x86-64` inside that share.
@@ -492,8 +501,9 @@ The shared `gentoo-glibc-systemd-builder-cloudinit-bake` template builds an offl
 virtiofs; downloads, built packages, and official binaries use its `distfiles`,
 `packages/x86-64`, and `binhost/x86-64` subdirectories. The recipe checks directory creation and
 file writes, disables `userfetch` and `userpriv` only during provisioning, and
-keeps saved `emerge-webrsync -k` snapshots in the distfiles cache. Gentoo and
-additional Git repositories are populated on tmpfs without using host repositories.
+shares the verified Gentoo tree through the Portage cache. The node and
+development builds sync the `vonabarak` and `haskell` Git overlays separately
+on every build, including when the Gentoo tree is already cached.
 Published nodes contain neither repository trees nor cache mounts; their normal
 Portage configuration remains suitable for local package installation. The runtime
 template and integration harness do not attach the build cache.

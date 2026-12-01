@@ -8,13 +8,13 @@ from pathlib import Path
 from imgkiln.core import BuildContext, BuildManager, ImageRecipe
 from imgkiln.gentoo import (
     BootloaderStage,
+    CachedRepositoryStage,
     ChrootEnvironmentStage,
     DiskStage,
     FinalizeStage,
     KernelStage,
     OpenRCConfigurationStage,
     PackageInstallStage,
-    RepositoryStage,
     Settings,
     WorkspaceStage,
     link,
@@ -24,7 +24,7 @@ from imgkiln.gentoo import (
 from imgkiln.portage import PortageBackend
 
 
-class TestVmRepository(RepositoryStage):
+class TestVmRepository(CachedRepositoryStage):
     """Apply the minimal guest's feature policy before resolving any packages."""
 
     def execute(self, context: BuildContext) -> None:

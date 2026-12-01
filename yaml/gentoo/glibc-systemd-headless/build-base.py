@@ -4,12 +4,12 @@ from pathlib import Path
 from imgkiln.core import BuildContext, BuildManager, ImageRecipe
 from imgkiln.gentoo import (
     BootloaderStage,
+    CachedRepositoryStage,
     ChrootEnvironmentStage,
     DiskStage,
     FinalizeStage,
     GlibcPackageInstallStage,
     KernelStage,
-    RepositoryStage,
     Settings,
     SystemdConfigurationStage,
     WorkspaceStage,
@@ -41,7 +41,7 @@ def build_recipe(settings: Settings) -> ImageRecipe:
             stage(settings)
             for stage in (
                 WorkspaceStage,
-                RepositoryStage,
+                CachedRepositoryStage,
                 DiskStage,
                 ChrootEnvironmentStage,
                 HeadlessPackages,
