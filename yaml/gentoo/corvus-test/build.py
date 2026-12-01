@@ -8,15 +8,17 @@ from development import (
     PostgreSQLInitializationStage,
     VdeNetworkConfigurationStage,
 )
+
 from imgkiln.core import BuildContext, BuildManager, ImageRecipe
 from imgkiln.gentoo import (
+    CachedWorkspaceStage,
     ChrootEnvironmentStage,
     ExistingImageStage,
     FinalizeStage,
     GentooStage,
+    NativeBuilderProfileStage,
     PackageInstallStage,
     Settings,
-    WorkspaceStage,
     link,
     write,
 )
@@ -189,8 +191,9 @@ def build_recipe(settings: Settings) -> ImageRecipe:
         [
             stage(settings)
             for stage in (
-                WorkspaceStage,
+                CachedWorkspaceStage,
                 DevelopmentRepository,
+                NativeBuilderProfileStage,
                 ExistingImageStage,
                 ChrootEnvironmentStage,
                 DevelopmentPackages,

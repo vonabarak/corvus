@@ -10,21 +10,23 @@ from development import (
     PostgreSQLInitializationStage,
     VdeNetworkConfigurationStage,
 )
+
 from imgkiln.core import BuildContext, BuildManager, ImageRecipe
 from imgkiln.gentoo import (
+    CachedWorkspaceStage,
     ChrootEnvironmentStage,
     ExistingImageStage,
     FinalizeStage,
     GentooStage,
+    NativeBuilderProfileStage,
     PackageInstallStage,
     Settings,
-    WorkspaceStage,
     link,
     write,
 )
 
 
-class NodeWorkspace(WorkspaceStage):
+class NodeWorkspace(CachedWorkspaceStage):
     """Require enough helper disk space to compile the node's runtime packages."""
 
     def execute(self, context: BuildContext) -> None:
@@ -270,6 +272,7 @@ def build_recipe(settings: Settings) -> ImageRecipe:
             for stage in (
                 NodeWorkspace,
                 NodeRepository,
+                NativeBuilderProfileStage,
                 ExistingImageStage,
                 ChrootEnvironmentStage,
                 NodePackages,

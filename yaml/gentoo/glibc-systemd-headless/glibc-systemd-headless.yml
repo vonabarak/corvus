@@ -8,19 +8,19 @@ vars:
 pipeline:
 - apply:
     templates:
-    - name: gentoo-glibc-systemd-builder-cloudinit-bake
+    - name: gentoo-glibc-systemd-builder-bake
       hidden: true
       cpuCount: 8
       ram: 16G
       cloudInit: true
       guestAgent: true
       startupTimeoutSec: 1200
-      description: Glibc build host for runtime builds and musl builder bootstrap
+      description: Native glibc build host
       sharedDirs:
       - path: '{{ cache_dir }}'
         tag: corvus-cache
       drives:
-      - diskImage: gentoo-glibc-systemd-builder-cloudinit:latest
+      - diskImage: gentoo-glibc-systemd-builder:latest
         interface: virtio
         strategy: overlay
         cacheType: writeback
@@ -40,7 +40,7 @@ pipeline:
 - build:
     name: gentoo-glibc-systemd-headless
     description: Gentoo glibc systemd BIOS/UEFI
-    template: gentoo-glibc-systemd-builder-cloudinit-bake
+    template: gentoo-glibc-systemd-builder-bake
     strategy: from-scratch
     target:
       ifExists: '{{ image_if_exists }}'
@@ -76,7 +76,7 @@ pipeline:
 - build:
     name: gentoo-glibc-systemd-headless-cloudinit
     description: gentoo-glibc-systemd-headless + cloud-init (NoCloud datasource)
-    template: gentoo-glibc-systemd-builder-cloudinit-bake
+    template: gentoo-glibc-systemd-builder-bake
     strategy: offline-overlay
     sourceImage: gentoo-glibc-systemd-headless
     target:

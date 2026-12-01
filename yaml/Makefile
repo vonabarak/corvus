@@ -23,13 +23,17 @@ IMAGE_DIR_gentoo-glibc-systemd-headless := gentoo
 IMAGE_ARGS_gentoo-glibc-systemd-headless := IMAGE=glibc-systemd-headless
 IMAGE_DIR_gentoo-musl-openrc-headless := gentoo
 IMAGE_ARGS_gentoo-musl-openrc-headless := IMAGE=musl-openrc-headless
+IMAGE_DIR_gentoo-glibc-systemd-builder := gentoo
+IMAGE_ARGS_gentoo-glibc-systemd-builder := IMAGE=glibc-systemd-builder
+IMAGE_DIR_gentoo-musl-openrc-builder := gentoo
+IMAGE_ARGS_gentoo-musl-openrc-builder := IMAGE=musl-openrc-builder
 IMAGE_DIR_windows-11 := windows-11
 IMAGE_DIR_windows-11-desktop := windows-11-desktop
 IMAGE_DIR_debian-nginx := debian-nginx
 IMAGE_DIR_ubuntu-nginx := ubuntu-nginx
 IMAGE_DIR_monitor := corvus-monitor
 
-IMAGES := corvus-test-node corvus-test-vm multi-os freebsd freebsd-headless virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows installer key gentoo-corvus-test gentoo-glibc-systemd-headless gentoo-musl-openrc-headless windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor
+IMAGES := corvus-test-node corvus-test-vm multi-os freebsd freebsd-headless virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows installer key gentoo-corvus-test gentoo-glibc-systemd-headless gentoo-musl-openrc-headless gentoo-glibc-systemd-builder gentoo-musl-openrc-builder windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor
 
 .PHONY: image image-ensure image-clean image-rebuild image-check image-cache-clean image-list \
 	images images-ensure images-clean images-rebuild
@@ -69,12 +73,10 @@ image-list:
 	@printf '%s\n' $(IMAGES)
 
 # Shared sources are prepared before consumers; avoid refreshing them again.
-# The musl runtime prepares its intermediate builder through its dependency chain.
+# Gentoo builders are published explicitly before aggregate builds.
 images:
 	@for image in key multi-os freebsd freebsd-headless gentoo-corvus-test gentoo-musl-openrc-headless corvus-test-node corvus-test-vm virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows installer windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor; do \
-	  case "$$image" in gentoo-musl-openrc-headless) \
-	    $(MAKE) --no-print-directory -C gentoo build IMAGE=musl-openrc-builder BUILD_DEPENDENCIES=dependencies && \
-	    $(MAKE) --no-print-directory image IMAGE=$$image BUILD_DEPENDENCIES=dependencies ;; \
+	  case "$$image" in \
 	  freebsd-headless|corvus-test-node|corvus-test-vm|almalinux-10-desktop|windows|windows-11|windows-11-desktop|debian-nginx|ubuntu-nginx|monitor) \
 	    $(MAKE) --no-print-directory image IMAGE=$$image BUILD_DEPENDENCIES=dependencies ;; \
 	  *) $(MAKE) --no-print-directory image IMAGE=$$image ;; esac || exit $$?; \
@@ -85,9 +87,7 @@ images-clean:
 
 images-rebuild:
 	@for image in gentoo-corvus-test gentoo-musl-openrc-headless multi-os freebsd freebsd-headless corvus-test-node corvus-test-vm virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows installer windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor; do \
-	  case "$$image" in gentoo-musl-openrc-headless) \
-	    $(MAKE) --no-print-directory -C gentoo rebuild IMAGE=musl-openrc-builder BUILD_DEPENDENCIES=dependencies && \
-	    $(MAKE) --no-print-directory image-rebuild IMAGE=$$image BUILD_DEPENDENCIES=dependencies ;; \
+	  case "$$image" in \
 	  freebsd-headless|corvus-test-node|corvus-test-vm|almalinux-10-desktop|windows|windows-11|windows-11-desktop|debian-nginx|ubuntu-nginx|monitor) \
 	    $(MAKE) --no-print-directory image-rebuild IMAGE=$$image BUILD_DEPENDENCIES=dependencies ;; \
 	  *) $(MAKE) --no-print-directory image-rebuild IMAGE=$$image ;; esac || exit $$?; \

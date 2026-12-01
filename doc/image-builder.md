@@ -11,7 +11,22 @@ See [image builds](image-builds.md) for the Corvus pipeline format and
 
 ## Build an existing flavor
 
-Run these commands from the repository root:
+Check out Imgkiln at `../imgkiln` beside Corvus. The tracked `imgkiln`
+symlink points to its Python source, which the Gentoo Makefile bundles
+directly. Run these commands from the Corvus root after registering the
+matching headless cloud-init seeds:
+
+```sh
+make image IMAGE=gentoo-glibc-systemd-builder
+make image IMAGE=gentoo-musl-openrc-builder
+```
+
+Each builder overlays its matching seed, uses its existing QEMU guest
+agent, and adds native build tools. The Portage tree lives in the shared
+cache and is mounted when the recipe runs. Published builders have an
+empty local tree. An initial seed for each flavor is required.
+
+To build the runtime images:
 
 ```sh
 make -C yaml/gentoo plan IMAGE=glibc-systemd-headless
@@ -23,16 +38,16 @@ make -C yaml/gentoo build IMAGE=musl-openrc-headless
 
 `glibc-systemd-headless` is the default `IMAGE`. `plan` bundles the script and
 prints its stage order without requiring Gentoo, root, or a running Corvus daemon.
-`build` bundles it, ensures the registered builder dependency through the owning
-`yaml/gentoo` recipe, and invokes `crv build` on the selected YAML. A working
+`build` bundles it, checks for the registered builder dependency, and invokes `crv build` on the selected YAML. A working
 Corvus installation and the resources named in the YAML, including the `corvus`
 network and OVMF images, are required for actual builds. Top-level image targets dispatch to these same recipes.
 
 | Flavor | Registered builder dependency | Published image |
 |---|---|---|
-| `glibc-systemd-headless` | `gentoo-glibc-systemd-builder-cloudinit` | `gentoo-glibc-systemd-headless` |
+| `glibc-systemd-headless` | `gentoo-glibc-systemd-builder` | `gentoo-glibc-systemd-headless` |
 | `musl-openrc-headless` | `gentoo-musl-openrc-builder` | `gentoo-musl-openrc-headless` |
-| `corvus-test-node` | Python `glibc-systemd-headless` build | `corvus-test-node` |
+| `corvus-test` | `gentoo-glibc-systemd-builder` | `gentoo-corvus-test` |
+| `corvus-test-node` | `gentoo-glibc-systemd-builder` | `corvus-test-node` |
 | `corvus-test-vm` | `gentoo-musl-openrc-builder` | `corvus-test-vm` |
 
 Each headless YAML also registers BIOS and UEFI runtime templates named after its
@@ -50,7 +65,7 @@ make -C yaml/gentoo build IMAGE=musl-openrc-headless USEPKG=false GETBINPKG=fals
 ```
 
 `GENTOO_KEYSERVER` selects the repository keyserver (default
-`hkps://keys.gentoo.org`) for both the image and its builder dependencies.
+`hkps://keys.gentoo.org`) for both builder and runtime recipes.
 Select another server if the default server cannot refresh a release key.
 
 ```sh

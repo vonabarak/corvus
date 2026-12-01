@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+
 from imgkiln.bundle import bundle
 from imgkiln.core import BuildContext, BuildManager, CommandRunner
 from imgkiln.gentoo import Settings
@@ -20,7 +21,7 @@ headless = runpy.run_path(
 def test_install_isolated_and_invalidates_queries() -> None:
     runner = Mock(spec=CommandRunner)
     backend = PortageBackend(runner)
-    backend._trees = {"cached": True}
+    backend._trees = {}
     portage = SimpleNamespace(dep=SimpleNamespace(Atom=Mock()))
     with (
         patch("importlib.import_module", return_value=portage),
@@ -49,8 +50,8 @@ def test_empty_install_rejected() -> None:
 def test_plan_does_not_require_gentoo_or_touch_disk(tmp_path: Path) -> None:
     recipe = headless(Settings(Path("/nonexistent"), tmp_path, tmp_path / "config"))
     stages = BuildManager().plan(recipe, BuildContext(tmp_path / "root"))
-    assert len(stages) == 9
-    assert stages[0] == "WorkspaceStage" and stages[-1] == "FinalizeStage"
+    assert len(stages) == 10
+    assert stages[0] == "CachedWorkspaceStage" and stages[-1] == "FinalizeStage"
     assert not (tmp_path / "root").exists()
 
 
@@ -159,7 +160,7 @@ def test_flavor_preview_and_matching_yaml(flavor: str, tmp_path: Path) -> None:
     assert build["name"] == f"gentoo-{flavor}"
     result = subprocess.run(
         [sys.executable, str(directory / flavor / "build-base.py")],
-        env={**os.environ, "IMAGE_BUILD_PLAN": "1", "PYTHONPATH": str(ROOT / "python")},
+        env={**os.environ, "IMAGE_BUILD_PLAN": "1", "PYTHONPATH": str(ROOT)},
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -227,8 +228,10 @@ def test_repository_sync_scopes_keyserver_adapter(tmp_path: Path) -> None:
         ),
     ):
         original_path = os.environ["PATH"]
-        stage.sync_repository(BuildContext(tmp_path, runner=runner))
+        context = BuildContext(tmp_path, runner=runner)
+        stage.sync_repository(context)
         assert os.environ["PATH"] == original_path
+    context.close(failed=False)
     assert commands == [("emerge-webrsync", "-k"), ("emerge", "--sync")]
     assert all(not adapter.exists() for adapter in adapters)
 
@@ -337,7 +340,7 @@ def test_make_keyserver_default_and_environment(keyserver: str | None) -> None:
         for line in result.stdout.splitlines()
         if "--var portage_keyserver=" in line
     ]
-    assert len(commands) == 3
+    assert len(commands) == 2
     expected = keyserver or "hkps://keys.gentoo.org"
     for command in commands:
         assert f'--var portage_keyserver="{expected}"' in command

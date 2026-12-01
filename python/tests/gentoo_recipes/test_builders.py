@@ -4,7 +4,6 @@ import errno
 import hashlib
 import importlib
 import os
-import runpy
 import shutil
 import subprocess
 import sys
@@ -12,6 +11,7 @@ from pathlib import Path
 from unittest.mock import Mock, call
 
 import pytest
+
 from imgkiln.bundle import bundle
 from imgkiln.core import BuildContext
 from imgkiln.gentoo import CachedRepositoryStage, Settings
@@ -21,6 +21,7 @@ from imgkiln.gentoo.builders import (
     MuslBuilderToolsStage,
     Stage3Stage,
 )
+from imgkiln.gentoo.overlay_builder import OverlayBuilderIdentity
 
 ROOT = Path(__file__).resolve().parents[3]
 DIRECTORY = ROOT / "yaml/gentoo"
@@ -145,6 +146,7 @@ def test_standalone_recipe_plan(script: Path, tmp_path: Path) -> None:
         "corvus-test-node": "NodeRepository",
         "corvus-test-vm": "TestVmRepository",
     }.get(script.parent.name, "CachedRepositoryStage")
+    assert stages[2] == "NativeBuilderProfileStage"
     assert len(stages) >= 4
 
 
@@ -211,7 +213,9 @@ def test_stage3_rejects_corrupt_download(
     with pytest.raises(ValueError, match="checksum mismatch"):
         stage.execute(BuildContext(tmp_path / "root"))
     command.assert_not_called()
-    assert not list((cache / "distfiles").iterdir())
+    [partial] = (cache / "distfiles").iterdir()
+    assert partial.name.startswith(".stage3-")
+    assert partial.read_bytes() == b"corrupt"
 
 
 def test_overlay_sync_after_cached_tree(
@@ -240,31 +244,42 @@ def test_overlay_sync_after_cached_tree(
     ]
 
 
-def test_glibc_builder_replaces_bootstrap_tree(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    recipe = runpy.run_path(str(DIRECTORY / "glibc-systemd-builder-cloudinit/build.py"))
-    source = tmp_path / "cached"
-    source.mkdir()
-    (source / "Manifest").write_text("verified tree")
-    root = tmp_path / "builder"
-    destination = root / "var/db/repos/gentoo"
+def test_overlay_builder_clears_local_repository(tmp_path: Path) -> None:
+    destination = tmp_path / "var/db/repos/gentoo"
     destination.mkdir(parents=True)
-    (destination / "stale").touch()
-    copytree = shutil.copytree
+    (destination / "Manifest").write_text("staged by a cold cache refresh")
+    inode = destination.stat().st_ino
+    stage = OverlayBuilderIdentity(Settings(Path("/dev/vda"), tmp_path / "cache", None))
+    stage.clean(BuildContext(tmp_path))
+    assert destination.stat().st_ino == inode
+    assert not list(destination.iterdir())
 
-    def copy_selected_tree(
-        path: Path, target: Path, *, symlinks: bool, dirs_exist_ok: bool
-    ) -> None:
-        assert path == Path("/var/db/repos/gentoo")
-        assert target == destination
-        monkeypatch.setattr(shutil, "copytree", copytree)
-        copytree(source, target, symlinks=symlinks, dirs_exist_ok=dirs_exist_ok)
 
-    monkeypatch.setattr(shutil, "copytree", copy_selected_tree)
-    stage = recipe["CachedBuilderIdentityStage"](
-        Settings(Path("/dev/vdb"), tmp_path / "cache", None)
+@pytest.mark.parametrize("source", ["LABEL=CORVUS-EFI", "UUID=1234-ABCD"])
+def test_overlay_builder_disables_automatic_efi_mount(
+    tmp_path: Path, source: str
+) -> None:
+    etc = tmp_path / "etc"
+    etc.mkdir()
+    fstab = etc / "fstab"
+    root_entry = "LABEL=corvus-root / ext4 defaults,noatime 0 1\n"
+    comment = "# LABEL=example /boot/efi vfat defaults 0 2\n"
+    fstab.write_text(
+        root_entry + comment + f"{source} /boot/efi vfat defaults,umask=0077 0 2\n"
     )
-    stage.clean(BuildContext(root))
-    assert sorted(path.name for path in destination.iterdir()) == ["Manifest"]
-    assert (destination / "Manifest").read_text() == "verified tree"
+    stage = OverlayBuilderIdentity(Settings(Path("/dev/vda"), tmp_path / "cache", None))
+
+    stage.clean(BuildContext(tmp_path))
+    stage.clean(BuildContext(tmp_path))
+
+    root, preserved_comment, efi = fstab.read_text().splitlines(keepends=True)
+    assert root == root_entry
+    assert preserved_comment == comment
+    assert efi.split() == [
+        source,
+        "/boot/efi",
+        "vfat",
+        "defaults,umask=0077,noauto",
+        "0",
+        "2",
+    ]

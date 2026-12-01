@@ -12,7 +12,7 @@ pipeline:
       hidden: true
       cpuCount: 8
       ram: 16G
-      cloudInit: false
+      cloudInit: true
       guestAgent: true
       startupTimeoutSec: 1200
       description: Native musl/OpenRC Python build host

@@ -32,46 +32,31 @@ class PostgreSQLInitializationStage(GentooStage):
             "-D",
             "/var/lib/postgresql/18/data",
         )
-        stopped = False
-
-        def stop() -> None:
-            nonlocal stopped
-            if not stopped:
-                # A partially failed startup may have no server. A live server must
-                # be stopped successfully before any runtime mount can be released.
-                pid = context.root / "var/lib/postgresql/18/data/postmaster.pid"
-                if pid.exists():
-                    self.chroot(context, *control, "-m", "fast", "-w", "stop")
-                stopped = True
-
-        context.own(stop)
-        try:
-            self.chroot(
-                context,
-                *control,
-                "-w",
-                "start",
-                "-o",
-                "-c listen_addresses='' -c unix_socket_directories=/run/postgresql",
-            )
-            self.chroot(
-                context,
-                "runuser",
-                "-u",
-                "postgres",
-                "--",
-                str(pg + "psql"),
-                "-h",
-                "/run/postgresql",
-                "-v",
-                "ON_ERROR_STOP=1",
-                input=(
-                    b"CREATE USER corvus SUPERUSER;\n"
-                    b"CREATE DATABASE corvus OWNER corvus;\n"
+        self.chroot(
+            context,
+            *control,
+            "-w",
+            "start",
+            "-o",
+            "-c listen_addresses='' -c unix_socket_directories=/run/postgresql",
+        )
+        self.chroot(
+            context,
+            "runuser",
+            "-u",
+            "postgres",
+            "--",
+            str(pg + "psql"),
+            "-h",
+            "/run/postgresql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            input=(
+                    b'CREATE USER corvus SUPERUSER;\n'
+                    b'CREATE DATABASE corvus OWNER corvus;\n'
                 ),
-            )
-        finally:
-            stop()
+        )
+        self.chroot(context, *control, "-m", "fast", "-w", "stop")
         context.artifacts["database"] = "corvus"
 
 

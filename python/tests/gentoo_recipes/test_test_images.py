@@ -8,6 +8,8 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
+
+import yaml
 from imgkiln.bundle import bundle
 from imgkiln.core import BuildContext, BuildManager, CommandRunner
 from imgkiln.gentoo import (
@@ -22,8 +24,6 @@ from imgkiln.gentoo import (
 )
 from imgkiln.gentoo.mounts import Mounts
 from imgkiln.portage import InstallRequest, PortageBackend
-
-import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 DIRECTORY = ROOT / "yaml/gentoo"
@@ -153,6 +153,25 @@ def test_private_chroot_unmounts_before_cleanup(tmp_path: Path) -> None:
     assert unmounts[-1] == str(tmp_path / "dev")
 
 
+def test_failed_cached_chroot_keeps_mounts(tmp_path: Path) -> None:
+    runner = Mock(spec=CommandRunner)
+    repository = tmp_path / "native-gentoo"
+    context = BuildContext(
+        tmp_path / "root", runner, artifacts={"cached-repository": repository}
+    )
+    settings = Settings(Path("/dev/vdb"), tmp_path / "cache", None)
+    ChrootEnvironmentStage(settings).execute(context)
+    mounts = context.artifacts["chroot-mounts"]
+    assert isinstance(mounts, Mounts)
+    assert context.root / "var/db/repos/gentoo" in mounts.paths
+    assert context.root / "var/cache/distfiles" in mounts.paths
+
+    runner.reset_mock()
+    context.close(failed=True)
+
+    runner.run.assert_not_called()
+
+
 @pytest.mark.parametrize("keep_directory", [False, True])
 def test_cleanup_rejects_cache_mounts_and_symlink_ancestors(
     tmp_path: Path, keep_directory: bool
@@ -247,7 +266,7 @@ def test_immutable_cleanup_verifies_before_stripping(
 
 
 @pytest.mark.parametrize("fail", [False, True])
-def test_postgresql_stops_before_releasing_runtime(tmp_path: Path, fail: bool) -> None:
+def test_postgresql_preserves_runtime_on_failure(tmp_path: Path, fail: bool) -> None:
     script = runpy.run_path(str(DIRECTORY / "common/development.py"))
     runner = Mock(spec=CommandRunner)
     context = BuildContext(tmp_path, runner)
@@ -275,7 +294,7 @@ def test_postgresql_stops_before_releasing_runtime(tmp_path: Path, fail: bool) -
     else:
         stage.execute(context)
     context.close(failed=fail)
-    assert stopped == [True, "unmounted"]
+    assert stopped == ([] if fail else [True, "unmounted"])
 
 
 def test_make_node_selects_python_base_and_forwards_policy() -> None:

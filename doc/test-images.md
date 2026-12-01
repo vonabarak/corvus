@@ -53,8 +53,8 @@ The default local selector is `IMAGE=glibc-systemd-headless`.
 
 ```sh
 make -C yaml/gentoo build IMAGE=glibc-systemd-upstream-cloudinit
-make -C yaml/gentoo build IMAGE=glibc-systemd-builder-cloudinit
-make -C yaml/gentoo build IMAGE=musl-openrc-builder
+make image IMAGE=gentoo-glibc-systemd-builder
+make image IMAGE=gentoo-musl-openrc-builder
 make -C yaml/gentoo build IMAGE=glibc-systemd-headless
 make -C yaml/gentoo build IMAGE=corvus-test
 make image IMAGE=gentoo-glibc-systemd-headless
@@ -69,22 +69,23 @@ headless and musl recipes include both base and cloud-init variants.
 Ordinary Gentoo builds use `ifExists: update`. `build IMAGE=glibc-systemd-upstream-cloudinit`
 fetches the current upstream manifest and the SHA256 for its selected filename.
 An unchanged checksum reuses the imported image without downloading it again.
-`build IMAGE=glibc-systemd-headless` checks that import first, then evaluates the
-builder, headless, and headless cloud-init builds in order.
-`build IMAGE=corvus-test` evaluates that whole chain before the
-development image. Each build skips when its stored metadata matches the
-current recipe and resolved source versions; a changed source or rebuilt
-intermediate causes dependent builds to rebuild. See
-[build metadata comparison](image-builds.md#how-update-compares-metadata).
+The upstream import remains available as its own recipe.
+Gentoo consumers require the matching registered builder image. The development
+and test-node Make targets also prepare their glibc headless base. Each build
+skips when its stored metadata matches the current recipe and resolved source
+versions. See [build metadata comparison](image-builds.md#how-update-compares-metadata).
 
-The Gentoo pipelines use official Gentoo mirrors and a writable
-virtiofs cache; the build host does not need Gentoo or a Portage tree. The
-`glibc-systemd-upstream-cloudinit.yml` recipe owns the upstream import, tagged with the timestamp
-in Gentoo's filename. `glibc-systemd-builder-cloudinit.yml` prepares `gentoo-glibc-systemd-builder-cloudinit` and the
-common `gentoo-glibc-systemd-builder-cloudinit-bake` template, then `glibc-systemd-headless.yml` builds
-`gentoo-glibc-systemd-headless` from scratch, then adds cloud-init with `offline-overlay`
-using that same external builder.
-The base runtime is never booted as a cloud-init build host.
+The builder recipes use the `overlay` strategy. Publish
+`gentoo-glibc-systemd-builder` from a registered
+`gentoo-glibc-systemd-headless-cloudinit:latest` and
+`gentoo-musl-openrc-builder` from a registered
+`gentoo-musl-openrc-headless-cloudinit:latest`. The seeds already contain
+cloud-init and QEMU guest agent. Each recipe installs native build tools and
+uses the shared virtiofs Portage cache. Published builders leave the Gentoo
+repository directory empty and mount the cached tree during recipe execution.
+This workflow needs an existing seed for each flavor. Bootstrapping the initial
+seed is a separate step.
+
 Both headless image flavors support BIOS and UEFI boot. The
 `gentoo-glibc-systemd-headless-uefi` and `gentoo-glibc-systemd-headless-cloudinit-uefi` templates share the
 same OS images as their respective BIOS templates and use independent clones
@@ -125,8 +126,9 @@ Unsupported discard emits a warning and does not fail the build; image
 compaction remains enabled separately. Offline glibc and musl builds
 run in the helper VM's main mount namespace. Successful builds release tracked
 mounts in reverse order; failed builds and HUP/INT/TERM interruptions preserve
-workspaces and selected mounts for debugging. Imgkiln releases the cached
-repository bind and the associated target mounts before releasing the cache lock.
+workspaces and any mounts still active when the failure occurred. The cache lock
+is released so another VM can build. Old Portage cache generations remain on
+disk for retained VMs that may still have them mounted.
 Bind destinations use private propagation so target mount events do not propagate
 back to their source mounts. All Gentoo build recipes use `cleanup: onSuccess`,
 retaining the helper VM and artifact disk on failure.
@@ -169,24 +171,14 @@ make image-rebuild IMAGE=gentoo-musl-openrc-headless
 make -C yaml/gentoo build IMAGE=musl-openrc-headless
 ```
 
-It consumes the native `gentoo-musl-openrc-builder-bake` template. Its dedicated
-`musl-openrc-builder.yml` recipe bootstraps a persistent musl/OpenRC image from
-the official stage3 using the glibc builder. This one-time bootstrap enters
-the new disk with chroot to install Portage, GCC, binutils,
-GRUB, disk tools, networking, and QGA. The resulting builder boots independently
-with 8 CPUs, 8 GiB RAM, and a 40 GiB disk.
-The dependency chain is `gentoo-glibc-systemd-upstream-cloudinit → gentoo-glibc-systemd-builder-cloudinit → gentoo-musl-openrc-builder →
-gentoo-musl-openrc-headless`; the headless and development images are not required.
-`ensure IMAGE=musl-openrc-builder` checks presence only;
-`build IMAGE=musl-openrc-builder` propagates the selected image policy.
+It consumes the native `gentoo-musl-openrc-builder-bake` template.
+The builder is produced by `musl-openrc-builder.yml` as an overlay of the
+registered musl/OpenRC cloud-init seed. The Make target checks for the seed and
+submits the overlay with the selected image policy.
 
 Shared Python stages implement cache mounts, Portage configuration, disk layout,
 GRUB, and image metadata. Recipe scripts select stage sequences and flavor-specific
-package and service choices. Bootstrap cloud-init contains only commands needed
-before QGA can upload bundles; no
-cloud-init `write_files` support is required. The Makefile resolves
-an official amd64 musl/OpenRC stage3 and its SHA256 only when publishing the
-builder recipe. Both runtime steps boot the reusable musl builder and compile
+package and service choices. Both runtime steps boot the reusable musl builder and compile
 natively with `ROOT=/mnt/sysroot` and `SYSROOT` unset: build dependencies stay
 on the builder. Both ordinary runtime flavors install `@system`, including
 Portage and the toolchain, and retain documentation, headers, static libraries,
@@ -196,7 +188,7 @@ The target retains its musl/OpenRC profile, binhost, and guest-local cache paths
 Run `emerge --sync` after boot to populate its empty repository directory.
 Distfiles share the existing cache; musl binary packages live separately under
 `packages/x86-64_musl`, and never use the glibc binary repository.
-Bootstrap and native musl builds use the official `23.0/x86-64_musl` binhost,
+The overlay builder and native musl builds use the official `23.0/x86-64_musl` binhost,
 with downloads cached in `binhost/x86-64_musl`. Portage uses compatible binary
 packages and compiles from source when none match. The minimal USE flags remain
 unchanged, so packages such as OpenRC with `-netifrc` may still require compilation.
@@ -288,8 +280,8 @@ verification files in the distfiles cache. Python bake stages reuse the verified
 tree at `portage/current/gentoo` when its repository timestamp is at most 24 hours
 old. A missing, invalid, or older tree triggers signed snapshot and rsync
 refresh. Imgkiln publishes the refreshed tree under the workspace lock and
-bind-mounts the selected tree read-only. The initial cloud-init guest-agent
-bootstrap can still fetch its own snapshot before Python provisioning starts.
+bind-mounts the selected tree read-only. Builder publication clears the
+repository contents beneath the mount before detaching it.
 
 Built kernels and modules are stored under
 `kernels/` as `kernel-<ebuild-version>-<config-sha256>.tar.gz`. The shared kernel
@@ -315,27 +307,18 @@ packages in the trusted shared package cache remain usable; signatures on signed
 packages are checked. Both persisted build-host policy and installation wrappers
 explicitly disable `binpkg-ignore-signature`, including for native dependencies.
 
-Before syncing, `portage_sync_repository` initializes verification through
-`portage_prepare_verification`: it checks for gemato, GnuPG, getuto, and the
-packaged Gentoo release keys, configures signed snapshots and rsync metadata,
-and runs getuto to initialize the package keyring. These prerequisites must ship
-in the official cloud/stage3 input; a missing prerequisite stops the build with
-an error rather than downloading tools without verification. The musl bootstrap
-also initializes verification inside its chroot before installing packages.
-The initial cloud-init stage that installs the first QEMU guest agent is the
-only exception: snapshot and binary package signature verification are disabled
-before external scripts can be uploaded. This avoids a WKD refresh failure
-preventing the guest agent from starting. Every later bake stage enforces
-verification.
+Before syncing, Imgkiln checks for the packaged Gentoo release keys,
+configures signed snapshots and rsync metadata, and runs getuto to initialize
+the package keyring. A cache refresh uses gemato and GnuPG from the builder.
+The cloud-init seeds already provide the guest agent used to upload the
+provisioning scripts.
 
 Key refresh for repository verification uses HKPS instead of WKD. All Gentoo
 build recipes accept `portage_keyserver`, defaulting to `hkps://keys.gentoo.org`.
 Set `GENTOO_KEYSERVER=hkps://keyserver.ubuntu.com` when using Make; the setting
 propagates through dependency builds. Changing the server does not change the
 trusted keys or relax verification. Package key trust is managed by getuto using
-Gentoo's packaged release keys. Rebuild both reusable builders after this policy
-change, then rebuild their derivatives. Existing caches are retained; invalid or
-untrusted signed packages must be replaced or rebuilt, not accepted unchecked.
+Gentoo's packaged release keys.
 
 Managed configurations remove
 inherited `FEATURES` and `EMERGE_DEFAULT_OPTS` assignments before applying the
@@ -441,9 +424,10 @@ Conditional builds do not detect changes in external package repositories or
 host-mounted directories. Use `image-rebuild` when those undeclared inputs
 must be refreshed. Direct CLI invocation requires preparing dependencies first.
 
-For direct Gentoo CLI use, run `make -C yaml/gentoo build IMAGE=glibc-systemd-builder-cloudinit` before
-invoking the headless YAML. Its Make build targets prepare the source
-automatically, including with parallel Make.
+For direct Gentoo CLI use, publish the matching builder first with
+`make image IMAGE=gentoo-glibc-systemd-builder` or
+`make image IMAGE=gentoo-musl-openrc-builder`. The consumer Make targets
+check that the matching builder is registered.
 
 The shared VirtIO-Win medium belongs to `yaml/virtio-win/`; the Windows Server
 installation ISO belongs to `yaml/windows-server-media/`. Both Windows recipes
@@ -471,7 +455,7 @@ consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
 | Image | Directory | Artifact and use |
 | --- | --- | --- |
 | `corvus-test-node` | `yaml/gentoo/` | `corvus-test-node`, the Gentoo outer node used by every topology. It builds or ensures `gentoo-glibc-systemd-headless` from `yaml/gentoo/` when needed. |
-| `corvus-test-vm` | `yaml/gentoo/` (`IMAGE=corvus-test-vm`) | `BaseImages/Gentoo/<id>-corvus-test-vm.qcow2`, the inner musl/OpenRC VM used by Linux lifecycle, storage, network, and virtiofs tests. It builds or ensures the native musl builder first. |
+| `corvus-test-vm` | `yaml/gentoo/` (`IMAGE=corvus-test-vm`) | `BaseImages/Gentoo/<id>-corvus-test-vm.qcow2`, the inner musl/OpenRC VM used by Linux lifecycle, storage, network, and virtiofs tests. It requires the registered musl/OpenRC builder. |
 | `freebsd` | `yaml/freebsd/` | FreeBSD 15.1 NoCloud source and `freebsd15` template. |
 | `freebsd-headless` | `yaml/freebsd/` | [Serial-console FreeBSD with preinstalled QGA](../yaml/freebsd/README.md); prepares `freebsd` first. |
 | `multi-os` | `yaml/multi-os/` | Debian 12, Ubuntu 26.04, AlmaLinux 10, and Alpine 3.21 base disks used by cloud-init tests and as the Alpine recipe-build fixture’s bake host. |
@@ -482,8 +466,10 @@ consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
 | `windows` | `yaml/windows-server-2025/` | `BaseImages/WindowsServer2025/<id>-windows-server-2025-eval.qcow2`, used by Windows and cloudbase-init integration coverage. (Image ID `windows` is a Make selector; the registered disk is `windows-server-2025-eval`.) |
 | `installer` | `yaml/corvus-test-installer/` | `BaseImages/SyntheticInstaller/<id>-corvus-test-installer-iso.raw`, a small ISO used by `test_build_installer.py` to exercise the installer strategy. Its download cache is `yaml/corvus-test-installer/cache/`. |
 | `key` | `integration_tests/keys/` | The SSH keypair embedded in the node and inner-VM images, used by the harness tunnel. |
-| `gentoo-glibc-systemd-headless` | `yaml/gentoo/` | `gentoo-glibc-systemd-upstream-cloudinit`, `gentoo-glibc-systemd-builder-cloudinit`, `gentoo-glibc-systemd-headless`, and `gentoo-glibc-systemd-headless-cloudinit`. The `gentoo-glibc-systemd-headless` image is the base for both the Corvus development and node images. |
-| `gentoo-musl-openrc-headless` | `yaml/gentoo/` | `gentoo-musl-openrc-headless` and `gentoo-musl-openrc-headless-cloudinit`, musl/OpenRC runtimes with BIOS/UEFI templates. Consumes the native musl builder, bootstrapped through the shared glibc builder and cloud import. |
+| `gentoo-glibc-systemd-builder` | `yaml/gentoo/` | Native tool overlay of the registered glibc/systemd headless cloud-init image. |
+| `gentoo-musl-openrc-builder` | `yaml/gentoo/` | Native tool overlay of the registered musl/OpenRC headless cloud-init image. |
+| `gentoo-glibc-systemd-headless` | `yaml/gentoo/` | `gentoo-glibc-systemd-headless` and `gentoo-glibc-systemd-headless-cloudinit`. The `gentoo-glibc-systemd-headless` image is the base for both the Corvus development and node images. |
+| `gentoo-musl-openrc-headless` | `yaml/gentoo/` | `gentoo-musl-openrc-headless` and `gentoo-musl-openrc-headless-cloudinit`, musl/OpenRC runtimes with BIOS/UEFI templates. Consumes the registered musl/OpenRC builder. |
 | `gentoo` | `yaml/gentoo/` | `gentoo-corvus-test`, the Corvus development image. Builds or ensures the regular headless chain first. |
 | `windows-11` | [yaml/windows-11/](../yaml/windows-11/README.md) | `BaseImages/Windows11/<id>-windows-11-pro-base.qcow2`, a generalized, decrypted Windows 11 Pro overlay base. The runtime template gives each VM its own TPM. Requires registered `windows-11-iso` media; missing VirtIO-Win media is downloaded automatically. |
 | `windows-11-desktop` | [yaml/windows-11-desktop/](../yaml/windows-11-desktop/README.md) | Generalized Windows 11 desktop with Total Commander, Firefox, PDF-XChange Editor and Process Explorer; consumes the Windows 11 base and publishes `windows-11-desktop`. |
@@ -496,7 +482,7 @@ The test-node recipe lives in `yaml/gentoo/corvus-test-node/corvus-test-node.yml
 both prepare the registered dependencies and integration SSH key.
 It uses the same Gentoo cache as the headless and development images. Run
 `make image IMAGE=corvus-test-node GENTOO_CACHE_DIR=/srv/corvus-cache` to override the default `/data/corvus-cache` throughout its dependency chain.
-The shared `gentoo-glibc-systemd-builder-cloudinit-bake` template builds an offline overlay of
+The shared glibc builder VM provisions an offline overlay of
 `gentoo-glibc-systemd-headless` and attaches this directory through
 virtiofs; downloads, built packages, and official binaries use its `distfiles`,
 `packages/x86-64`, and `binhost/x86-64` subdirectories. The recipe checks directory creation and

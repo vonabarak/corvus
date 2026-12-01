@@ -9,14 +9,15 @@ from imgkiln.core import BuildContext, BuildManager, ImageRecipe
 from imgkiln.gentoo import (
     BootloaderStage,
     CachedRepositoryStage,
+    CachedWorkspaceStage,
     ChrootEnvironmentStage,
     DiskStage,
     FinalizeStage,
     KernelStage,
+    NativeBuilderProfileStage,
     OpenRCConfigurationStage,
     PackageInstallStage,
     Settings,
-    WorkspaceStage,
     link,
     remove,
     write,
@@ -248,8 +249,9 @@ def build_recipe(settings: Settings) -> ImageRecipe:
         [
             stage(settings)
             for stage in (
-                WorkspaceStage,
+                CachedWorkspaceStage,
                 TestVmRepository,
+                NativeBuilderProfileStage,
                 DiskStage,
                 ChrootEnvironmentStage,
                 TestVmPackages,

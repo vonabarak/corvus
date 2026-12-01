@@ -1,7 +1,7 @@
 # Select a complete recipe, including its cloud-init variants and templates.
 .DEFAULT_GOAL := all
 IMAGE ?= glibc-systemd-headless
-IMAGES := corvus-test musl-openrc-headless glibc-systemd-builder-cloudinit corvus-test-node glibc-systemd-headless corvus-test-vm musl-openrc-builder glibc-systemd-upstream-cloudinit
+IMAGES := corvus-test musl-openrc-headless glibc-systemd-builder corvus-test-node glibc-systemd-headless corvus-test-vm musl-openrc-builder glibc-systemd-upstream-cloudinit
 ifneq ($(words $(IMAGE)),1)
 $(error Select one IMAGE from: $(IMAGES))
 endif
@@ -9,9 +9,8 @@ ifneq ($(filter $(IMAGES),$(IMAGE)),$(IMAGE))
 $(error Unknown IMAGE '$(IMAGE)'. Use: $(IMAGES))
 endif
 
-
 DISKS_glibc-systemd-upstream-cloudinit := gentoo-glibc-systemd-upstream-cloudinit
-DISKS_glibc-systemd-builder-cloudinit := gentoo-glibc-systemd-builder-cloudinit
+DISKS_glibc-systemd-builder := gentoo-glibc-systemd-builder
 DISKS_glibc-systemd-headless := gentoo-glibc-systemd-headless gentoo-glibc-systemd-headless-cloudinit
 DISKS_musl-openrc-builder := gentoo-musl-openrc-builder
 DISKS_musl-openrc-headless := gentoo-musl-openrc-headless gentoo-musl-openrc-headless-cloudinit
@@ -19,21 +18,24 @@ DISKS_corvus-test := gentoo-corvus-test
 DISKS_corvus-test-vm := corvus-test-vm
 DISKS_corvus-test-node := corvus-test-node
 
-TEMPLATES_glibc-systemd-builder-cloudinit := gentoo-glibc-systemd-builder-cloudinit-bootstrap gentoo-glibc-systemd-builder-cloudinit-bake
-TEMPLATES_glibc-systemd-headless := gentoo-glibc-systemd-builder-cloudinit-bake gentoo-glibc-systemd-headless gentoo-glibc-systemd-headless-cloudinit gentoo-glibc-systemd-headless-uefi gentoo-glibc-systemd-headless-cloudinit-uefi
-TEMPLATES_musl-openrc-builder := gentoo-musl-openrc-builder-bake
+TEMPLATES_glibc-systemd-builder := gentoo-glibc-systemd-builder-seed-bake
+TEMPLATES_glibc-systemd-headless := gentoo-glibc-systemd-builder-bake gentoo-glibc-systemd-headless gentoo-glibc-systemd-headless-cloudinit gentoo-glibc-systemd-headless-uefi gentoo-glibc-systemd-headless-cloudinit-uefi
+TEMPLATES_musl-openrc-builder := gentoo-musl-openrc-builder-seed-bake
 TEMPLATES_musl-openrc-headless := gentoo-musl-openrc-builder-bake gentoo-musl-openrc-headless gentoo-musl-openrc-headless-uefi gentoo-musl-openrc-headless-cloudinit gentoo-musl-openrc-headless-cloudinit-uefi
 TEMPLATES_corvus-test-node := corvus-test-node-bake corvus-test-node
 
-PARENT_glibc-systemd-builder-cloudinit := glibc-systemd-upstream-cloudinit
-PARENT_glibc-systemd-headless := glibc-systemd-builder-cloudinit
-PARENT_musl-openrc-builder := glibc-systemd-builder-cloudinit
-PARENT_musl-openrc-headless := musl-openrc-builder
 PARENT_corvus-test := glibc-systemd-headless
-PARENT_corvus-test-vm := musl-openrc-builder
 PARENT_corvus-test-node := glibc-systemd-headless
 
-PIPELINE := $(if $(filter glibc-systemd-upstream-cloudinit musl-openrc-builder,$(IMAGE)),,$(IMAGE)/$(IMAGE).yml)
+BUILDER_glibc-systemd-headless := glibc-systemd-builder
+BUILDER_musl-openrc-headless := musl-openrc-builder
+BUILDER_corvus-test := glibc-systemd-builder
+BUILDER_corvus-test-node := glibc-systemd-builder
+BUILDER_corvus-test-vm := musl-openrc-builder
+SEED_glibc-systemd-builder := gentoo-glibc-systemd-headless-cloudinit
+SEED_musl-openrc-builder := gentoo-musl-openrc-headless-cloudinit
+
+PIPELINE := $(if $(filter glibc-systemd-upstream-cloudinit,$(IMAGE)),,$(IMAGE)/$(IMAGE).yml)
 DISKS := $(DISKS_$(IMAGE))
 TEMPLATES_corvus-test := corvus-test-bake
 TEMPLATES_corvus-test-vm := corvus-test-vm-bake
@@ -62,7 +64,7 @@ include ../image.mk
 
 .PHONY: build-dependencies latest-url latest-sha256
 
-# Build refreshes upstream metadata; ensure only fills missing outputs.
+# Build updates the derivative's parent; ensure only fills missing outputs.
 # Explicit IMAGE overrides the child's selector inherited through MAKEFLAGS.
 ifneq ($(PARENT),)
 build-dependencies:
@@ -72,6 +74,24 @@ dependencies:
 	+$(MAKE) --no-print-directory ensure IMAGE=$(PARENT)
 else
 build-dependencies:
+endif
+
+BUILDER := $(BUILDER_$(IMAGE))
+SEED := $(SEED_$(IMAGE))
+.PHONY: require-builder require-seed require-imgkiln
+ifneq ($(BUILDER),)
+build-dependencies dependencies publish: require-builder
+require-builder:
+	@status=0; bash "$(IMAGE_CHECK)" "disk:gentoo-$(BUILDER):latest" || status=$$?; \
+	if [ "$$status" -eq 3 ]; then echo "Publish the builder with make image IMAGE=gentoo-$(BUILDER) from the Corvus root." >&2; fi; \
+	exit "$$status"
+endif
+ifneq ($(SEED),)
+publish: require-seed
+require-seed:
+	@status=0; bash "$(IMAGE_CHECK)" "disk:$(SEED):latest" || status=$$?; \
+	if [ "$$status" -eq 3 ]; then echo "Register the seed image $(SEED):latest before publishing this builder." >&2; fi; \
+	exit "$$status"
 endif
 
 CURL ?= curl
@@ -87,20 +107,7 @@ LATEST_FILE_SH = "$(CURL)" -fsS "$(LATEST_TXT)" \
 LATEST_SHA256_SH = "$(CURL)" -fsS "$(GENTOO_AUTOBUILDS)/$(GENTOO_BRANCH)/$${file}.sha256" \
     | awk -v file="$${file}" 'length($$1) == 64 && $$2 == file {print $$1; exit}'
 
-# Recipes with upstream downloads resolve a filename and its matching checksum.
-ifeq ($(IMAGE),musl-openrc-builder)
-MUSL_BASE := $(GENTOO_AUTOBUILDS)/current-stage3-amd64-musl-openrc
-publish: bundle
-	@file=$$( "$(CURL)" -fsS "$(MUSL_BASE)/latest-stage3-amd64-musl-openrc.txt" \
-	  | awk '/^stage3-amd64-musl-openrc-[0-9]+T[0-9]+Z\.tar\.xz [0-9]+$$/ {print $$1; exit}' ); \
-	if [ -z "$$file" ]; then echo "ERROR: invalid musl stage3 manifest" >&2; exit 1; fi; \
-	sha256=$$( "$(CURL)" -fsS "$(MUSL_BASE)/$$file.sha256" \
-	  | awk -v file="$$file" 'length($$1) == 64 && $$1 !~ /[^0-9a-fA-F]/ && ($$2 == file || $$2 == "*" file) {print $$1; exit}' ); \
-	if [ -z "$$sha256" ]; then echo "ERROR: invalid musl stage3 SHA256" >&2; exit 1; fi; \
-	"$(CRV)" build musl-openrc-builder/musl-openrc-builder.yml $(BUILD_ARGS) --var image_if_exists=$(IMAGE_POLICY) \
-	  --var musl_stage3_url="$(MUSL_BASE)/$$file" --var musl_stage3_sha256="$$sha256" --wait
-
-else ifeq ($(IMAGE),glibc-systemd-upstream-cloudinit)
+ifeq ($(IMAGE),glibc-systemd-upstream-cloudinit)
 publish: bundle
 	@file=$$( $(LATEST_FILE_SH) ); \
 	if [ -z "$$file" ]; then \
@@ -137,12 +144,18 @@ latest-sha256:
 	$(LATEST_SHA256_SH)
 
 PYTHON ?= $(if $(wildcard ../../.venv/bin/python),$(abspath ../../.venv/bin/python),python3)
+CORVUS_ROOT := $(abspath ../..)
 BUNDLE_MODULES = $(if $(filter corvus-test corvus-test-node,$(IMAGE)),--include-module development.py)
 SCRIPTS := $(wildcard $(IMAGE)/build*.py)
 .PHONY: bundle plan test
+require-imgkiln:
+	@test -f "$(CORVUS_ROOT)/imgkiln/__init__.py" || { echo "Check out Imgkiln beside Corvus at ../imgkiln." >&2; exit 1; }
+ifneq ($(SCRIPTS),)
+bundle: require-imgkiln
+endif
 bundle:
-	$(foreach script,$(SCRIPTS),"$(PYTHON)" -m imgkiln.bundle $(script) $(script:.py=.pyz) $(BUNDLE_MODULES) &&) true
+	$(foreach script,$(SCRIPTS),PYTHONPATH="$(CORVUS_ROOT)" "$(PYTHON)" -m imgkiln.bundle $(script) $(script:.py=.pyz) $(BUNDLE_MODULES) &&) true
 plan: bundle
 	$(foreach script,$(SCRIPTS),IMAGE_BUILD_PLAN=1 "$(PYTHON)" -I $(script:.py=.pyz);)
-test:
+test: require-imgkiln
 	"$(PYTHON)" -m pytest ../../python/tests/gentoo_recipes
