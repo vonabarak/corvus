@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../../../schema/json/build.schema.json
+vars:
+  image_if_exists: update
+  sha256: null
+pipeline:
+- apply:
+    disks:
+    - name: gentoo-musl-openrc-headless
+      import: https://gentoo-rescue.v7k.me/gentoo-musl-openrc-headless/latest/gentoo-musl-openrc-headless.qcow2
+      format: qcow2
+      path: BaseImages/Gentoo/
+      ifExists: '{{ image_if_exists }}'
+      checksum:
+        algorithm: sha256
+        value: '{{ sha256 }}'
+    templates:
+    - name: gentoo-musl-openrc-headless
+      description: Gentoo musl/OpenRC
+      cpuCount: 1
+      ram: 512M
+      cloudInit: false
+      guestAgent: true
+      headless: true
+      drives:
+      - diskImage: gentoo-musl-openrc-headless
+        interface: virtio
+        strategy: overlay
+        discard: true
+        cacheType: writeback
+      networkInterfaces:
+      - network: corvus
+    - name: gentoo-musl-openrc-headless-uefi
+      description: Gentoo musl/OpenRC
+      cpuCount: 1
+      ram: 512M
+      cloudInit: false
+      guestAgent: true
+      headless: true
+      drives:
+      - diskImage: gentoo-musl-openrc-headless
+        interface: virtio
+        strategy: overlay
+        discard: true
+        cacheType: writeback
+      - diskImage: ovmf-code
+        interface: pflash
+        readOnly: true
+        strategy: direct
+      - diskImage: ovmf-vars
+        interface: pflash
+        strategy: clone
+      networkInterfaces:
+      - network: corvus

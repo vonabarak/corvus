@@ -279,10 +279,7 @@ time within the dev node's memory budget.
 
 Cloud-init Linux and FreeBSD templates create user `corvus`, inject the
 `dev-node` SSH key, and set the test password to `corvus`. Linux templates use
-baked QGA or install and start it, except upstream `gentoo-glibc-systemd-upstream-cloudinit`: its template
-disables guest-agent readiness because the image does not include QGA.
-Install and configure QGA manually there, then enable the VM's guest-agent
-setting while stopped if you need `vm exec`.
+baked QGA or install and start it.
 
 FreeBSD 15.1 uses nuageinit with NoCloud support. This dev-node template uses
 its raw source image and disables QGA readiness. The FreeBSD user belongs to

@@ -31,8 +31,9 @@ The React/Vite frontend lives under `frontend/` and is packaged into
 `python/corvus_web/static/` by `make web-build`.
 
 The shared [Imgkiln](https://github.com/vonabarak/imgkiln) Python package runs composable image-building
-stages inside Gentoo builder VMs. Its glibc/systemd and musl/OpenRC recipes live in
-`yaml/gentoo/`; Corvus retains VM orchestration and image publication.
+stages inside Gentoo builder VMs. The reusable glibc/systemd and musl/OpenRC
+recipes live in gentoo-rescue. Corvus imports those images and maintains the
+development and integration recipes under `yaml/gentoo/`.
 
 ## Communication
 

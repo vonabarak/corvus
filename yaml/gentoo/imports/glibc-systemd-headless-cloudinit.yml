@@ -1,0 +1,71 @@
+# yaml-language-server: $schema=../../../schema/json/build.schema.json
+vars:
+  image_if_exists: update
+  sha256: null
+pipeline:
+- apply:
+    disks:
+    - name: gentoo-glibc-systemd-headless-cloudinit
+      import: https://gentoo-rescue.v7k.me/gentoo-glibc-systemd-headless-cloudinit/latest/gentoo-glibc-systemd-headless-cloudinit.qcow2
+      format: qcow2
+      path: BaseImages/Gentoo/
+      ifExists: '{{ image_if_exists }}'
+      checksum:
+        algorithm: sha256
+        value: '{{ sha256 }}'
+    templates:
+    - name: gentoo-glibc-systemd-headless-cloudinit
+      cpuCount: 8
+      ram: 16G
+      cloudInit: true
+      guestAgent: true
+      headless: true
+      description: Gentoo headless (with cloud-init)
+      drives:
+      - diskImage: gentoo-glibc-systemd-headless-cloudinit
+        interface: virtio
+        strategy: overlay
+        cacheType: writeback
+        discard: true
+        size: 40G
+      networkInterfaces:
+      - network: corvus
+      sshKeys:
+      - name: corvus
+      cloudInitConfig:
+        userData:
+          runcmd:
+          - - passwd
+            - -d
+            - root
+    - name: gentoo-glibc-systemd-headless-cloudinit-uefi
+      cpuCount: 8
+      ram: 16G
+      cloudInit: true
+      guestAgent: true
+      headless: true
+      description: Gentoo headless UEFI (with cloud-init)
+      drives:
+      - diskImage: gentoo-glibc-systemd-headless-cloudinit
+        interface: virtio
+        strategy: overlay
+        cacheType: writeback
+        discard: true
+        size: 40G
+      - diskImage: ovmf-code
+        interface: pflash
+        readOnly: true
+        strategy: direct
+      - diskImage: ovmf-vars
+        interface: pflash
+        strategy: clone
+      networkInterfaces:
+      - network: corvus
+      sshKeys:
+      - name: corvus
+      cloudInitConfig:
+        userData:
+          runcmd:
+          - - passwd
+            - -d
+            - root

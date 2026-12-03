@@ -253,7 +253,7 @@ the current inputs:
 2. The daemon reads the template, its resolved source image versions, and its
    SSH public key material in one database transaction. Each source-backed
    drive contributes its immutable disk image ID, including firmware and
-   installation media. A floating selector such as `gentoo-glibc-systemd-upstream-cloudinit:latest`
+   installation media. A floating selector such as `gentoo-glibc-systemd-headless-cloudinit:latest`
    is replaced by the version it selects at that moment. The same captured
    template and source versions are used if the build proceeds; moving a tag
    afterwards does not change the inputs of that bake.
@@ -324,14 +324,11 @@ the new output image ID. `overwrite` always executes the build and
 publishes a fresh version.
 
 Combine disk-level `ifExists: update` and a verified import checksum with build
-`target.ifExists: update`: the dedicated
-[`glibc-systemd-upstream-cloudinit.yml`](../yaml/gentoo/glibc-systemd-upstream-cloudinit/glibc-systemd-upstream-cloudinit.yml) recipe
-owns the import, while
-[`glibc-systemd-headless.yml`](../yaml/gentoo/glibc-systemd-headless/glibc-systemd-headless.yml)
-consumes the shared builder derived from that registered image.
-`make -C yaml/gentoo build IMAGE=glibc-systemd-headless` runs the import, shared
-builder, and headless recipes in separate CLI invocations, forwarding the
-selected policy throughout.
+`target.ifExists: update`. The dedicated
+[`glibc-systemd-headless.yml`](../yaml/gentoo/imports/glibc-systemd-headless.yml)
+apply config imports the verified base disk. The Corvus development and
+test-node recipes consume the registered disk. Make runs these in separate
+CLI invocations and forwards the selected policy.
 An unchanged checksum keeps the source version and skips matching downstream
 builds. A new import or rebuilt intermediate artifact changes its image ID, so
 each dependent build rebuilds in dependency order. Unrelated branches can still

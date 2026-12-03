@@ -9,67 +9,47 @@ Python API, Gentoo stages, recipe authoring, and bundling.
 See [image builds](image-builds.md) for the Corvus pipeline format and
 [managed image recipes](test-images.md#import-ownership) for dependency ownership.
 
-## Build an existing flavor
+## Build a Corvus image
 
 Check out Imgkiln at `../imgkiln` beside Corvus. The tracked `imgkiln`
 symlink points to its Python source, which the Gentoo Makefile bundles
-directly. Run these commands from the Corvus root after registering the
-matching headless cloud-init seeds:
+directly. Run these commands from the Corvus root:
 
 ```sh
-make image IMAGE=gentoo-glibc-systemd-builder
-make image IMAGE=gentoo-musl-openrc-builder
+make -C yaml/gentoo plan IMAGE=corvus-test
+make image IMAGE=gentoo-corvus-test
+make image IMAGE=corvus-test-node
+make image IMAGE=corvus-test-vm
 ```
 
-Each builder overlays its matching seed, uses its existing QEMU guest
-agent, and adds native build tools. The Portage tree lives in the shared
-cache and is mounted when the recipe runs. Published builders have an
-empty local tree. An initial seed for each flavor is required.
+`plan` prints the stage order. Each build imports the required dependencies
+before invoking the derivative pipeline. A working Corvus installation and
+the resources named in the YAML are required for actual builds.
 
-To build the runtime images:
-
-```sh
-make -C yaml/gentoo plan IMAGE=glibc-systemd-headless
-make -C yaml/gentoo build IMAGE=glibc-systemd-headless
-
-make -C yaml/gentoo plan IMAGE=musl-openrc-headless
-make -C yaml/gentoo build IMAGE=musl-openrc-headless
-```
-
-`glibc-systemd-headless` is the default `IMAGE`. `plan` bundles the script and
-prints its stage order without requiring Gentoo, root, or a running Corvus daemon.
-`build` bundles it, checks for the registered builder dependency, and invokes `crv build` on the selected YAML. A working
-Corvus installation and the resources named in the YAML, including the `corvus`
-network and OVMF images, are required for actual builds. Top-level image targets dispatch to these same recipes.
-
-| Flavor | Registered builder dependency | Published image |
+| Published Corvus image | Imported builder | Imported base |
 |---|---|---|
-| `glibc-systemd-headless` | `gentoo-glibc-systemd-builder` | `gentoo-glibc-systemd-headless` |
-| `musl-openrc-headless` | `gentoo-musl-openrc-builder` | `gentoo-musl-openrc-headless` |
-| `corvus-test` | `gentoo-glibc-systemd-builder` | `gentoo-corvus-test` |
-| `corvus-test-node` | `gentoo-glibc-systemd-builder` | `corvus-test-node` |
-| `corvus-test-vm` | `gentoo-musl-openrc-builder` | `corvus-test-vm` |
+| `gentoo-corvus-test` | `gentoo-glibc-systemd-builder` | `gentoo-glibc-systemd-headless` |
+| `corvus-test-node` | `gentoo-glibc-systemd-builder` | `gentoo-glibc-systemd-headless` |
+| `corvus-test-vm` | `gentoo-musl-openrc-builder` | |
 
-Each headless YAML also registers BIOS and UEFI runtime templates named after its
-published image, with `-uefi` appended for UEFI. The musl target disk is 4 GiB;
-the glibc target is 20 GiB. Each recipe also builds a separate cloud-init image
-and registers its BIOS and UEFI templates. The legacy shell recipes have been
-replaced by these Python pipelines.
+The reusable images are built and published by
+[gentoo-rescue](https://github.com/vonabarak/gentoo-rescue). The Corvus imports
+register BIOS and UEFI runtime templates for each headless variant.
 
 Local Makefile variables include `GENTOO_CACHE_DIR` (default `/data/corvus-cache` on the
 Corvus node), `IMAGE_POLICY` (default `update`), `USEPKG`, and `GETBINPKG` (both
 default `true`). Binary preference permits source builds when needed. For example:
 
 ```sh
-make -C yaml/gentoo build IMAGE=musl-openrc-headless USEPKG=false GETBINPKG=false
+make -C yaml/gentoo build IMAGE=corvus-test-vm USEPKG=false GETBINPKG=false
 ```
 
 `GENTOO_KEYSERVER` selects the repository keyserver (default
-`hkps://keys.gentoo.org`) for both builder and runtime recipes.
+`hkps://keys.gentoo.org`) for Gentoo derivative builds.
 Select another server if the default server cannot refresh a release key.
 
 ```sh
-make -C yaml/gentoo build IMAGE=musl-openrc-headless GENTOO_KEYSERVER=hkps://keyserver.ubuntu.com
+make -C yaml/gentoo build IMAGE=corvus-test-vm GENTOO_KEYSERVER=hkps://keyserver.ubuntu.com
 ```
 
 The node cache is shared into the builder as virtiofs tag `corvus-cache`, mounted
@@ -81,8 +61,7 @@ Each recipe directory under [`yaml/gentoo`](../yaml/gentoo/) owns its
 Python entry points, build YAML, and private assets. Shared kernel
 configuration lives in `common/kernel/`. Select the native Gentoo builder
 in the YAML, upload the generated archive and kernel configuration, and
-invoke the archive with Python. Add the recipe and builder mapping to
-`IMAGES` and `BUILDER_<flavor>` in the Gentoo Makefile. Keep dependency
+invoke the archive with Python. Add the recipe to `TEST_IMAGES` and declare its imports in `IMPORT_DEPS` in the Gentoo Makefile. Keep dependency
 imports in their owning recipes. Use `cleanup: onSuccess` to retain failed
 builder VMs for diagnosis.
 
@@ -129,8 +108,7 @@ and the integration harness use these recipes directly.
 6. `NodeFinalize` resets first-boot identity, cleans residue and records tool
    versions while retaining runtime Portage policy and package records.
 
-The Makefile first evaluates the **local Python glibc headless build**, forwarding
-`IMAGE_POLICY`, `GENTOO_CACHE_DIR`, binary preferences and the keyserver. The node
+The Makefile imports the glibc builder and plain headless base before building the node. The node
 uses `offline-overlay` and retains the headless base's disk size and boot files.
 Static systemd units are uploaded from the recipe’s `assets/systemd/` directory; no old
 build shell script is executed.
@@ -154,11 +132,10 @@ remain.
 
 Run `make -C yaml/gentoo plan IMAGE=corvus-test` to inspect the
 stages and `make -C yaml/gentoo build IMAGE=corvus-test` to build.
-The recipe first evaluates the Python glibc headless base, installs cloud-init
+The recipe overlays the imported plain glibc headless base, installs cloud-init
 and live Corvus with build dependencies, and initializes PostgreSQL and VDE.
 It publishes the canonical `gentoo-corvus-test` image and retains the development
-VM's NoCloud configuration and optional virtiofs package caches. Legacy recipes
-remain available; both workflows publish the same image name.
+VM's NoCloud configuration and optional virtiofs package caches.
 
 `PostgreSQLInitializationStage` owns and stops its socket-only temporary server
 before runtime mounts are released. `VdeNetworkConfigurationStage` provides the
@@ -166,6 +143,6 @@ shared isolated subnet, DHCP, and outbound NAT used by development and node imag
 
 ### Removable rescue media
 
-The standalone gentoo-rescue project uses Imgkiln and the shared Corvus
+The standalone gentoo-rescue project uses Imgkiln and its
 glibc/systemd builder recipe. Its README covers build, export, and boot tests.
 [gentoo-rescue](https://github.com/vonabarak/gentoo-rescue)

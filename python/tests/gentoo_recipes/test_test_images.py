@@ -1,11 +1,12 @@
 """Regression checks for overlay safety and the immutable guest contract."""
 
+import importlib
 import os
 import runpy
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -297,7 +298,7 @@ def test_postgresql_preserves_runtime_on_failure(tmp_path: Path, fail: bool) -> 
     assert stopped == ([] if fail else [True, "unmounted"])
 
 
-def test_make_node_selects_python_base_and_forwards_policy() -> None:
+def test_make_node_imports_dependencies_and_forwards_policy() -> None:
     result = subprocess.run(
         [
             "make",
@@ -316,7 +317,7 @@ def test_make_node_selects_python_base_and_forwards_policy() -> None:
         text=True,
         check=True,
     )
-    assert "build IMAGE=glibc-systemd-headless IMAGE_POLICY=overwrite" in result.stdout
+    assert "build IMAGE=$dependency IMAGE_POLICY=overwrite" in result.stdout
     publication = subprocess.run(
         [
             "make",
@@ -335,6 +336,7 @@ def test_make_node_selects_python_base_and_forwards_policy() -> None:
         text=True,
         check=True,
     )
+    assert "glibc-systemd-builder glibc-systemd-headless" in result.stdout
     assert "../../integration_tests/keys build" in publication.stdout
     assert '--var cache_dir="/tmp/cache"' in publication.stdout
     assert '--var USEPKG="false" --var GETBINPKG="false"' in publication.stdout
@@ -375,3 +377,31 @@ def test_stage_order_rejects_missing_runtime_interfaces(tmp_path: Path) -> None:
     ]
     with pytest.raises(ValueError, match="interfaces"):
         BuildManager().plan(recipe, BuildContext(tmp_path))
+
+
+def test_overlay_sync_after_cached_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(DIRECTORY / "common"))
+    development = importlib.import_module("development")
+
+    calls = Mock()
+    monkeypatch.setattr(
+        development.CachedRepositoryStage, "execute", calls.cached_stage
+    )
+    monkeypatch.setattr("development.write", calls.write)
+    stage = development.OverlayRepositoryStage(
+        Settings(Path("/dev/vdb"), tmp_path, None)
+    )
+    monkeypatch.setattr(stage, "command", calls.command)
+    context = BuildContext(tmp_path)
+
+    stage.execute(context)
+
+    config = calls.write.call_args.args[1]
+    assert config.count("auto-sync = no") == 2
+    assert calls.mock_calls[1:] == [
+        call.cached_stage(context),
+        call.command(context, "emaint", "sync", "--repo", "vonabarak"),
+        call.command(context, "emaint", "sync", "--repo", "haskell"),
+    ]

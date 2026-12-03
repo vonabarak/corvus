@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../../schema/json/build.schema.json
+vars:
+  image_if_exists: update
+  sha256: null
+pipeline:
+- apply:
+    disks:
+    - name: gentoo-glibc-systemd-headless
+      import: https://gentoo-rescue.v7k.me/gentoo-glibc-systemd-headless/latest/gentoo-glibc-systemd-headless.qcow2
+      format: qcow2
+      path: BaseImages/Gentoo/
+      ifExists: '{{ image_if_exists }}'
+      checksum:
+        algorithm: sha256
+        value: '{{ sha256 }}'
+    templates:
+    - name: gentoo-glibc-systemd-headless
+      cpuCount: 8
+      ram: 16G
+      cloudInit: false
+      guestAgent: true
+      headless: true
+      description: Gentoo headless (no cloud-init)
+      drives:
+      - diskImage: gentoo-glibc-systemd-headless
+        interface: virtio
+        strategy: overlay
+        cacheType: writeback
+        discard: true
+        size: 20G
+      networkInterfaces:
+      - network: corvus
+    - name: gentoo-glibc-systemd-headless-uefi
+      cpuCount: 8
+      ram: 16G
+      cloudInit: false
+      guestAgent: true
+      headless: true
+      description: Gentoo headless UEFI (no cloud-init)
+      drives:
+      - diskImage: gentoo-glibc-systemd-headless
+        interface: virtio
+        strategy: overlay
+        cacheType: writeback
+        discard: true
+        size: 20G
+      - diskImage: ovmf-code
+        interface: pflash
+        readOnly: true
+        strategy: direct
+      - diskImage: ovmf-vars
+        interface: pflash
+        strategy: clone
+      networkInterfaces:
+      - network: corvus
