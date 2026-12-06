@@ -41,11 +41,11 @@ pipeline:
     name: corvus-test-vm
     description: Python-built Gentoo integration-test guest
     template: corvus-test-vm-bake
-    strategy: from-scratch
+    strategy: offline-overlay
+    sourceImage: gentoo-musl-openrc-minimal
     target:
       ifExists: '{{ image_if_exists }}'
       format: qcow2
-      size: 1G
       path: BaseImages/Gentoo/
       compact: true
     shellDefaults:
@@ -59,15 +59,14 @@ pipeline:
         IMAGE_ROOT: /mnt/sysroot
         TARGET_DISK: /dev/vdb
         FEATURES: -userfetch -userpriv
-        KERNEL_CONFIG: /run/corvus-kernel-config
     provisioners:
     - file:
         from: ./build.pyz
         to: /run/corvus-test-vm.pyz
         mode: '0644'
-    - file:
-        from: ../common/kernel/gentoo-kernel
-        to: /run/corvus-kernel-config
+    - directory:
+        from: ./assets
+        to: /run/corvus-test-vm-assets
         mode: '0644'
     - file:
         from: ../../../integration_tests/keys/corvus-test-key.pub

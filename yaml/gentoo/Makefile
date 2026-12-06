@@ -1,5 +1,5 @@
 IMAGE ?= glibc-systemd-headless
-IMPORTS := glibc-systemd-builder glibc-systemd-headless glibc-systemd-headless-cloudinit musl-openrc-builder musl-openrc-headless musl-openrc-headless-cloudinit
+IMPORTS := glibc-systemd-builder glibc-systemd-headless glibc-systemd-headless-cloudinit musl-openrc-builder musl-openrc-minimal musl-openrc-headless musl-openrc-headless-cloudinit
 TEST_IMAGES := corvus-test corvus-test-node corvus-test-vm
 ifeq ($(filter $(IMAGE),$(IMPORTS) $(TEST_IMAGES)),)
 $(error Unknown IMAGE '$(IMAGE)')
@@ -23,7 +23,7 @@ else
 DISKS := $(if $(filter corvus-test,$(IMAGE)),gentoo-corvus-test,$(IMAGE))
 TEMPLATES := $(IMAGE)-bake $(filter corvus-test-node,$(IMAGE))
 PIPELINE := $(IMAGE)/$(IMAGE).yml
-IMPORT_DEPS := $(if $(filter corvus-test-vm,$(IMAGE)),musl-openrc-builder,glibc-systemd-builder glibc-systemd-headless)
+IMPORT_DEPS := $(if $(filter corvus-test-vm,$(IMAGE)),musl-openrc-builder musl-openrc-minimal,glibc-systemd-builder glibc-systemd-headless)
 export GENTOO_CACHE_DIR ?= /data/corvus-cache
 USEPKG ?= true
 GETBINPKG ?= true

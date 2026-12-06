@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../../schema/json/build.schema.json
+vars:
+  image_if_exists: update
+  sha256: null
+pipeline:
+- apply:
+    disks:
+    - name: gentoo-musl-openrc-minimal
+      import: https://gentoo-rescue.v7k.me/gentoo-musl-openrc-minimal/latest/gentoo-musl-openrc-minimal.qcow2
+      format: qcow2
+      path: BaseImages/Gentoo/
+      ifExists: '{{ image_if_exists }}'
+      checksum:
+        algorithm: sha256
+        value: '{{ sha256 }}'

@@ -898,16 +898,13 @@ Offline-overlay builds:
   during the bake and automounted in the runtime VM; repositories use tmpfs
   during the bake and must be synchronized once after boot.
 
-From-scratch builds:
-
-- [yaml/gentoo/glibc-systemd-headless/glibc-systemd-headless.yml](../yaml/gentoo/glibc-systemd-headless/glibc-systemd-headless.yml) —
-  minimal headless Gentoo on an empty target disk, custom kernel
-  (BIOS-boot GPT), built by emerging into a sysroot. Bundles the
-  shared kernel `.config` from `yaml/gentoo/common/kernel/`. Uses official mirrors and a persistent
-  virtiofs cache; see [Gentoo cache setup](test-images.md).
 - [yaml/gentoo/corvus-test-vm/corvus-test-vm.yml](../yaml/gentoo/corvus-test-vm/corvus-test-vm.yml) —
   the Gentoo musl/OpenRC integration guest (BIOS+UEFI, SSH over TCP/VSOCK,
-  QGA), built by the native musl builder with the shared Gentoo kernel.
+  QGA), built by the native musl builder as an offline overlay of
+  `gentoo-musl-openrc-minimal`.
+
+From-scratch builds:
+
 - [Alpine build fixture](../yaml/corvus-test-vm-alpine/corvus-test-vm-alpine.yml) —
   a separate recipe-build test fixture bootstrapped inside a Debian bake VM.
 

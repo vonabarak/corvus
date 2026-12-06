@@ -404,7 +404,7 @@ consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
 | Image | Directory | Artifact and use |
 | --- | --- | --- |
 | `corvus-test-node` | `yaml/gentoo/` | `corvus-test-node`, the Gentoo outer node used by every topology. Imports the glibc builder and plain headless base. |
-| `corvus-test-vm` | `yaml/gentoo/` (`IMAGE=corvus-test-vm`) | `BaseImages/Gentoo/<id>-corvus-test-vm.qcow2`, the inner musl/OpenRC VM used by Linux lifecycle, storage, network, and virtiofs tests. Imports the musl/OpenRC builder. |
+| `corvus-test-vm` | `yaml/gentoo/` (`IMAGE=corvus-test-vm`) | `BaseImages/Gentoo/<id>-corvus-test-vm.qcow2`, the inner musl/OpenRC VM used by Linux lifecycle, storage, network, and virtiofs tests. Imports the musl/OpenRC builder and minimal base. |
 | `freebsd` | `yaml/freebsd/` | FreeBSD 15.1 NoCloud source and `freebsd15` template. |
 | `freebsd-headless` | `yaml/freebsd/` | [Serial-console FreeBSD with preinstalled QGA](../yaml/freebsd/README.md); prepares `freebsd` first. |
 | `multi-os` | `yaml/multi-os/` | Debian 12, Ubuntu 26.04, AlmaLinux 10, and Alpine 3.21 base disks used by cloud-init tests and as the Alpine recipe-build fixture’s bake host. |
@@ -457,22 +457,13 @@ when deliberately publishing a replacement fixture.
 
 ### Default integration-test guest
 
-`make image IMAGE=corvus-test-vm` builds a 1 GiB Gentoo musl/OpenRC guest using the
-shared Gentoo kernel and native musl builder. It includes SSH over TCP/VSOCK,
-QGA, ACPI shutdown, TPM tools, hardware inspection tools, and passwordless doas
-for `corvus`. The test-only credentials are `corvus:corvus`; its SSH key is the
-shared integration-test key. Host keys are generated on first boot. An initial
-512 MiB BIOS/TPM smoke test measured 233 MiB used on the root filesystem and 53 MiB RAM usage after boot;
-actual usage varies with attached devices and workloads.
-
-The test guest owns its explicit minimal package list; it does not install
-`@system` or the ordinary images’ extra package set. It rejects compilers, Portage,
-glibc, systemd, Python, and sudo before removing documentation, headers, sources,
-static libraries, installed-package metadata, Portage configuration, and
-non-English locales. Other Gentoo images retain their installed development
-files and package records. All built images follow the shared residue policy.
-The smaller 64 MiB ESP leaves room for the root filesystem; all Gentoo
-images share the expanded virtual-hardware kernel configuration and kernel cache.
+`make image IMAGE=corvus-test-vm` uses the native musl builder to apply an
+offline overlay to `gentoo-musl-openrc-minimal`. The guest inherits the 1 GiB
+disk, ext2 root, kernel, BIOS and UEFI boot files, and BusyBox shell. It adds
+SSH over TCP/VSOCK, QGA, ACPI shutdown, DHCPv4, DNS lookup, TPM and hardware
+inspection tools, and passwordless doas for `corvus`. The test-only serial
+credentials are `corvus:corvus`. SSH uses the shared integration-test key,
+and host keys are generated on first boot.
 
 The full recipe-build integration test deliberately builds the separate Alpine
 fixture under `yaml/corvus-test-vm-alpine/`, not a nested Gentoo toolchain. It

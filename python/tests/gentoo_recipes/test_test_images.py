@@ -14,9 +14,7 @@ import yaml
 from imgkiln.bundle import bundle
 from imgkiln.core import BuildContext, BuildManager, CommandRunner
 from imgkiln.gentoo import (
-    BootloaderStage,
     ChrootEnvironmentStage,
-    DiskStage,
     ExistingImageStage,
     FinalizeStage,
     Settings,
@@ -85,8 +83,11 @@ def test_standalone_bundle_and_recipe_contract(flavor: str, tmp_path: Path) -> N
         assert build["sourceImage"] == "gentoo-glibc-systemd-headless"
         assert build["strategy"] == "offline-overlay"
     else:
-        assert "DiskStage" in stages and "KernelStage" in stages
-        assert build["strategy"] == "from-scratch" and build["target"]["size"] == "1G"
+        assert "TestVmBase" in stages
+        assert not {"DiskStage", "KernelStage", "BootloaderStage"}.intersection(stages)
+        assert build["strategy"] == "offline-overlay"
+        assert build["sourceImage"] == "gentoo-musl-openrc-minimal"
+        assert "size" not in build["target"]
 
 
 def test_overlay_validates_and_mounts_without_destructive_commands(
@@ -221,11 +222,20 @@ def test_minimal_bootstrap_does_not_install_system_set(tmp_path: Path) -> None:
     stage = script["TestVmPackages"](
         Settings(tmp_path, tmp_path, None, libc="musl", init="openrc")
     )
-    with patch.object(stage, "packages") as packages:
-        stage.install_system(BuildContext(tmp_path))
-    atoms = packages.call_args.args[1]
-    assert "sys-libs/musl" in atoms and "@system" not in atoms
-    assert "sys-apps/portage" not in atoms and "sys-devel/gcc" not in atoms
+    assert {
+        "net-dns/cares-tools",
+        "sys-apps/kmod",
+        "sys-apps/util-linux",
+        "app-emulation/qemu-guest-agent",
+    } <= set(stage.atoms)
+    assert not {
+        "@system",
+        "sys-libs/musl",
+        "sys-apps/busybox",
+        "app-shells/bash",
+        "sys-apps/portage",
+        "sys-devel/gcc",
+    }.intersection(stage.atoms)
 
 
 @pytest.mark.parametrize("unexpected", [False, True])
@@ -298,7 +308,16 @@ def test_postgresql_preserves_runtime_on_failure(tmp_path: Path, fail: bool) -> 
     assert stopped == ([] if fail else [True, "unmounted"])
 
 
-def test_make_node_imports_dependencies_and_forwards_policy() -> None:
+@pytest.mark.parametrize(
+    ("image", "dependencies"),
+    [
+        ("corvus-test-node", "glibc-systemd-builder glibc-systemd-headless"),
+        ("corvus-test-vm", "musl-openrc-builder musl-openrc-minimal"),
+    ],
+)
+def test_make_imports_dependencies_and_forwards_policy(
+    image: str, dependencies: str
+) -> None:
     result = subprocess.run(
         [
             "make",
@@ -306,7 +325,7 @@ def test_make_node_imports_dependencies_and_forwards_policy() -> None:
             "-n",
             "build",
             "MAKE=echo",
-            "IMAGE=corvus-test-node",
+            f"IMAGE={image}",
             "IMAGE_POLICY=overwrite",
             "CACHE_DIR=/tmp/cache",
             "USEPKG=false",
@@ -325,7 +344,7 @@ def test_make_node_imports_dependencies_and_forwards_policy() -> None:
             "-n",
             "publish",
             "MAKE=echo",
-            "IMAGE=corvus-test-node",
+            f"IMAGE={image}",
             "IMAGE_POLICY=overwrite",
             "GENTOO_CACHE_DIR=/tmp/cache",
             "USEPKG=false",
@@ -336,33 +355,91 @@ def test_make_node_imports_dependencies_and_forwards_policy() -> None:
         text=True,
         check=True,
     )
-    assert "glibc-systemd-builder glibc-systemd-headless" in result.stdout
+    assert dependencies in result.stdout
     assert "../../integration_tests/keys build" in publication.stdout
     assert '--var cache_dir="/tmp/cache"' in publication.stdout
     assert '--var USEPKG="false" --var GETBINPKG="false"' in publication.stdout
     assert "../gentoo IMAGE=gentoo-glibc-systemd-headless" not in result.stdout
 
 
-def test_vm_partition_and_kernel_argument_settings(tmp_path: Path) -> None:
+def test_vm_preserves_inherited_boot_layout(tmp_path: Path) -> None:
+    script = runpy.run_path(str(DIRECTORY / "corvus-test-vm/build.py"))
+    root = tmp_path / "image"
+    settings = Settings(Path("/dev/vdb"), tmp_path, None)
     runner = Mock(spec=CommandRunner)
-    context = BuildContext(
-        tmp_path / "image", runner, artifacts={"kernel": "vmlinuz-test"}
-    )
-    settings = Settings(
-        Path("/dev/vdb"),
-        tmp_path,
-        tmp_path / "config",
-        esp_size_mib=64,
-        kernel_args=("net.ifnames=0",),
-    )
-    with (
-        patch("imgkiln.gentoo.disk.mount_image"),
-        patch.object(Path, "exists", return_value=True),
+    context = BuildContext(root, runner)
+    for relative in (
+        "boot/efi/EFI/BOOT",
+        "boot/grub",
+        "lib/modules/test",
+        "etc",
+        "bin",
     ):
-        DiskStage(settings).execute(context)
-    BootloaderStage(settings).execute(context)
-    assert any("2:0:+64M" in call.args[0] for call in runner.run.call_args_list)
-    assert "net.ifnames=0" in (context.root / "boot/grub/grub.cfg").read_text()
+        (root / relative).mkdir(parents=True)
+    for relative in (
+        "boot/vmlinuz-test",
+        "boot/efi/EFI/BOOT/BOOTX64.EFI",
+        "bin/serial-shell",
+    ):
+        (root / relative).touch()
+    (root / "boot/vmlinuz").symlink_to("vmlinuz-test")
+    (root / "bin/sh").symlink_to("busybox")
+    grub = root / "boot/grub/grub.cfg"
+    inherited_grub = (
+        "  linux /boot/vmlinuz root=/dev/vda3 rootfstype=ext2 rw net.ifnames=0\n"
+    )
+    grub.write_text(inherited_grub)
+    fstab = root / "etc/fstab"
+    fstab.write_text("/dev/vda3 / ext2 defaults 0 0\n")
+    inittab = root / "etc/inittab"
+    inittab.write_text(
+        "id:3:initdefault:\n"
+        "s0:3:respawn:/bin/serial-shell\n"
+    )
+    base = script["TestVmBase"](settings)
+    efi = root / "boot/efi/EFI/BOOT/BOOTX64.EFI"
+    efi.unlink()
+    with (
+        patch("subprocess.check_output", side_effect=["vfat\n", "ext2\n"]),
+        pytest.raises(
+            ValueError, match=r"Inherited boot artifact is missing: .*BOOTX64\.EFI"
+        ),
+    ):
+        base.validate(context)
+    assert runner.run.call_args.args[0] == ("umount", str(root))
+    runner.reset_mock()
+    efi.touch()
+    with patch("subprocess.check_output", side_effect=["vfat\n", "ext2\n"]):
+        base.validate(context)
+    assert [call.args[0] for call in runner.run.call_args_list] == [
+        ("mount", "-o", "ro", "/dev/vdb3", str(root)),
+        ("mount", "-o", "ro", "/dev/vdb2", str(root / "boot/efi")),
+        ("umount", str(root / "boot/efi")),
+        ("umount", str(root)),
+    ]
+    assert context.artifacts == {}
+    runner.reset_mock()
+    base.execute(context)
+    assert [call.args[0] for call in runner.run.call_args_list] == [
+        ("mount", "/dev/vdb3", str(root)),
+        ("mount", "/dev/vdb2", str(root / "boot/efi")),
+    ]
+    configuration = script["TestVmConfiguration"](settings)
+    with patch.dict(
+        configuration.configure_serial_console.__globals__,
+        {"ASSETS": DIRECTORY / "corvus-test-vm/assets"},
+    ):
+        configuration.configure_serial_console(context)
+    assert grub.read_text() == inherited_grub
+    assert fstab.read_text() == "/dev/vda3 / ext2 defaults 0 0\n"
+    expected_inittab = (
+            "id:3:initdefault:\n"
+            "s0:3:respawn:/sbin/agetty -L 115200 ttyS0 vt100\n"
+        )
+    assert inittab.read_text() == expected_inittab
+    assert not (root / "bin/serial-shell").exists()
+    assert (root / "bin/sh").readlink() == Path("busybox")
+    context.close(failed=False)
 
 
 def test_stage_order_rejects_missing_runtime_interfaces(tmp_path: Path) -> None:

@@ -30,7 +30,7 @@ the resources named in the YAML are required for actual builds.
 |---|---|---|
 | `gentoo-corvus-test` | `gentoo-glibc-systemd-builder` | `gentoo-glibc-systemd-headless` |
 | `corvus-test-node` | `gentoo-glibc-systemd-builder` | `gentoo-glibc-systemd-headless` |
-| `corvus-test-vm` | `gentoo-musl-openrc-builder` | |
+| `corvus-test-vm` | `gentoo-musl-openrc-builder` | `gentoo-musl-openrc-minimal` |
 
 The reusable images are built and published by
 [gentoo-rescue](https://github.com/vonabarak/gentoo-rescue). The Corvus imports
@@ -58,14 +58,12 @@ by default at `/mnt/corvus-cache`.
 ## Add a Corvus recipe
 
 Each recipe directory under [`yaml/gentoo`](../yaml/gentoo/) owns its
-Python entry points, build YAML, and private assets. Shared kernel
-configuration lives in `common/kernel/`. Select the native Gentoo builder
-in the YAML, upload the generated archive and kernel configuration, and
-invoke the archive with Python. Add the recipe to `TEST_IMAGES` and declare its imports in `IMPORT_DEPS` in the Gentoo Makefile. Keep dependency
+Python entry points, build YAML, and private assets. Select the native Gentoo builder
+in the YAML, upload the generated archive, and invoke it with Python. Add the recipe to `TEST_IMAGES` and declare its imports in `IMPORT_DEPS` in the Gentoo Makefile. Keep dependency
 imports in their owning recipes. Use `cleanup: onSuccess` to retain failed
 builder VMs for diagnosis.
 
-Existing scripts read `IMAGE_ROOT`, `TARGET_DISK`, `IMAGE_CACHE`, `KERNEL_CONFIG`,
+Existing scripts read `IMAGE_ROOT`, `TARGET_DISK`, `IMAGE_CACHE`,
 `USEPKG`, and `GETBINPKG` environment overrides. The boolean overrides use the
 literal string `true`. `IMAGE_BUILD_PLAN=1` selects planning. `PORTAGE_KEYSERVER`
 overrides the repository keyserver; YAML exposes it as `portage_keyserver`.
@@ -115,18 +113,19 @@ build shell script is executed.
 
 ### Nested guest: an explicit minimal runtime
 
-`corvus-test-vm/build.py` assembles the normal fresh-disk, package, kernel, OpenRC and
-bootloader stages with test-specific subclasses. Its package bootstrap uses an
-explicit atom list, **not `@system`**, so the artifact contains no compiler,
-Python, Portage, glibc, systemd or sudo. Required C++ runtime DSOs are copied from
-the native musl toolchain without installing GCC into the target.
+`corvus-test-vm/build.py` mounts the published `gentoo-musl-openrc-minimal`
+source with `offline-overlay`. It inherits the 1 GiB disk, ext2 root, BIOS and
+UEFI boot files, kernel command line (including `net.ifnames=0`), and BusyBox
+shell. The recipe adds packages for the integration harness, including DHCPv4,
+DNS lookup, SSH over TCP and VSOCK, QGA, TPM tooling, and ACPI shutdown. The serial console
+uses password login for `corvus`, who also has passwordless `doas`.
+The recipe uploads its guest configuration and Portage settings from
+`corvus-test-vm/assets/`.
 
-The image is 1 GiB with a 64 MiB ESP and `net.ifnames=0`. It preserves the harness
-user/password, SSH key, passwordless `doas`, DHCPv4 boot, BusyBox DNS lookup, TPM
-utilities, VSOCK forwarding, QGA and ACPI shutdown contracts. The finalizer checks
-for forbidden packages **before** deleting package records, development files,
-documentation and non-English locales. Runtime shared libraries and licenses
-remain.
+The recipe installs an explicit runtime package list. Required C++ libraries
+come from the native musl toolchain. The finalizer checks for forbidden packages
+before removing package records, development files, documentation, and
+non-English locales.
 
 ### Corvus development overlay
 

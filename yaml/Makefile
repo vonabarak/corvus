@@ -31,6 +31,8 @@ IMAGE_DIR_gentoo-glibc-systemd-builder := gentoo
 IMAGE_ARGS_gentoo-glibc-systemd-builder := IMAGE=glibc-systemd-builder
 IMAGE_DIR_gentoo-musl-openrc-builder := gentoo
 IMAGE_ARGS_gentoo-musl-openrc-builder := IMAGE=musl-openrc-builder
+IMAGE_DIR_gentoo-musl-openrc-minimal := gentoo
+IMAGE_ARGS_gentoo-musl-openrc-minimal := IMAGE=musl-openrc-minimal
 IMAGE_DIR_windows-11 := windows-11
 IMAGE_DIR_windows-11-desktop := windows-11-desktop
 IMAGE_DIR_debian-nginx := debian-nginx
@@ -39,7 +41,7 @@ IMAGE_DIR_monitor := corvus-monitor
 
 GENTOO_IMPORTS := gentoo-glibc-systemd-builder gentoo-glibc-systemd-headless \
 	gentoo-glibc-systemd-headless-cloudinit gentoo-musl-openrc-builder \
-	gentoo-musl-openrc-headless gentoo-musl-openrc-headless-cloudinit
+	gentoo-musl-openrc-headless gentoo-musl-openrc-headless-cloudinit gentoo-musl-openrc-minimal
 IMAGES := corvus-test-node corvus-test-vm multi-os freebsd freebsd-headless \
 	virtio-win windows-server-media almalinux-10-media almalinux-10-desktop \
 	windows installer key gentoo-corvus-test $(GENTOO_IMPORTS) windows-11 \
