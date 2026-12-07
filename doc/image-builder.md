@@ -41,7 +41,7 @@ Corvus node), `IMAGE_POLICY` (default `update`), `USEPKG`, and `GETBINPKG` (both
 default `true`). Binary preference permits source builds when needed. For example:
 
 ```sh
-make -C yaml/gentoo build IMAGE=corvus-test-vm USEPKG=false GETBINPKG=false
+make -C yaml/gentoo build IMAGE=corvus-test-node USEPKG=false GETBINPKG=false
 ```
 
 `GENTOO_KEYSERVER` selects the repository keyserver (default
@@ -49,7 +49,7 @@ make -C yaml/gentoo build IMAGE=corvus-test-vm USEPKG=false GETBINPKG=false
 Select another server if the default server cannot refresh a release key.
 
 ```sh
-make -C yaml/gentoo build IMAGE=corvus-test-vm GENTOO_KEYSERVER=hkps://keyserver.ubuntu.com
+make -C yaml/gentoo build IMAGE=corvus-test-node GENTOO_KEYSERVER=hkps://keyserver.ubuntu.com
 ```
 
 The node cache is shared into the builder as virtiofs tag `corvus-cache`, mounted
@@ -76,7 +76,6 @@ The recipe directories also build the outer test node and minimal nested guest.
 ```sh
 make -C yaml/gentoo plan IMAGE=corvus-test-node
 make -C yaml/gentoo build IMAGE=corvus-test-node
-make -C yaml/gentoo plan IMAGE=corvus-test-vm
 make -C yaml/gentoo build IMAGE=corvus-test-vm
 ```
 
@@ -113,19 +112,11 @@ build shell script is executed.
 
 ### Nested guest: an explicit minimal runtime
 
-`corvus-test-vm/build.py` mounts the published `gentoo-musl-openrc-minimal`
-source with `offline-overlay`. It inherits the 1 GiB disk, ext2 root, BIOS and
-UEFI boot files, kernel command line (including `net.ifnames=0`), and BusyBox
-shell. The recipe adds packages for the integration harness, including DHCPv4,
-DNS lookup, SSH over TCP and VSOCK, QGA, TPM tooling, and ACPI shutdown. The serial console
-uses password login for `corvus`, who also has passwordless `doas`.
-The recipe uploads its guest configuration and Portage settings from
-`corvus-test-vm/assets/`.
-
-The recipe installs an explicit runtime package list. Required C++ libraries
-come from the native musl toolchain. The finalizer checks for forbidden packages
-before removing package records, development files, documentation, and
-non-English locales.
+The native musl helper mounts the ext4 root of a writable offline overlay
+of `gentoo-musl-openrc-minimal`. The base supplies the boot files, runtime
+packages, and services. Corvus sets the hostname, creates the `corvus` login,
+and installs the harness SSH public key. Runtime package and Portage policy
+changes belong in the Gentoo rescue repository.
 
 ### Corvus development overlay
 

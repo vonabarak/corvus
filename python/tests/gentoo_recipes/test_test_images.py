@@ -12,7 +12,7 @@ import pytest
 
 import yaml
 from imgkiln.bundle import bundle
-from imgkiln.core import BuildContext, BuildManager, CommandRunner
+from imgkiln.core import BuildContext, CommandRunner
 from imgkiln.gentoo import (
     ChrootEnvironmentStage,
     ExistingImageStage,
@@ -53,10 +53,10 @@ def test_workspace_normalizes_restrictive_umask_and_restores_it(
         os.umask(original)
 
 
-@pytest.mark.parametrize("flavor", ["corvus-test-node", "corvus-test-vm"])
-def test_standalone_bundle_and_recipe_contract(flavor: str, tmp_path: Path) -> None:
+def test_standalone_bundle_and_recipe_contract(tmp_path: Path) -> None:
+    flavor = "corvus-test-node"
     first, second = tmp_path / "first.pyz", tmp_path / "second.pyz"
-    modules = ("development.py",) if flavor == "corvus-test-node" else ()
+    modules = ("development.py",)
     bundle(DIRECTORY / flavor / "build.py", first, include_modules=modules)
     bundle(DIRECTORY / flavor / "build.py", second, include_modules=modules)
     assert first.read_bytes() == second.read_bytes()
@@ -77,17 +77,34 @@ def test_standalone_bundle_and_recipe_contract(flavor: str, tmp_path: Path) -> N
     assert build["provisioners"][-1]["shell"]["inline"] == f"python3 /run/{flavor}.pyz"
     stages = result.stdout.splitlines()
     assert "ChrootEnvironmentStage" in stages
-    if flavor.endswith("-node"):
-        assert "ExistingImageStage" in stages and "DiskStage" not in stages
-        assert "KernelStage" not in stages and "BootloaderStage" not in stages
-        assert build["sourceImage"] == "gentoo-glibc-systemd-headless"
-        assert build["strategy"] == "offline-overlay"
-    else:
-        assert "TestVmBase" in stages
-        assert not {"DiskStage", "KernelStage", "BootloaderStage"}.intersection(stages)
-        assert build["strategy"] == "offline-overlay"
-        assert build["sourceImage"] == "gentoo-musl-openrc-minimal"
-        assert "size" not in build["target"]
+    assert "ExistingImageStage" in stages and "DiskStage" not in stages
+    assert "KernelStage" not in stages and "BootloaderStage" not in stages
+    assert build["sourceImage"] == "gentoo-glibc-systemd-headless"
+    assert build["strategy"] == "offline-overlay"
+
+
+def test_vm_recipe_only_sets_guest_identity() -> None:
+    recipe = yaml.safe_load(
+        (DIRECTORY / "corvus-test-vm/corvus-test-vm.yml").read_text()
+    )
+    build = recipe["pipeline"][1]["build"]
+    assert build["strategy"] == "offline-overlay"
+    assert build["sourceImage"] == "gentoo-musl-openrc-minimal"
+    assert "size" not in build["target"]
+    key, provision = build["provisioners"]
+    assert key["file"]["from"].endswith("/corvus-test-key.pub")
+    shell = provision["shell"]["inline"]
+    subprocess.run(["bash", "-n"], input=shell, text=True, check=True)
+    for setting in (
+        "useradd",
+        "chpasswd",
+        "authorized_keys",
+        "/etc/conf.d/hostname",
+        "/etc/hosts",
+    ):
+        assert setting in shell
+    for command in ("emerge", "python3", "rc-update", "mkfs", "grub-install"):
+        assert command not in shell
 
 
 def test_overlay_validates_and_mounts_without_destructive_commands(
@@ -217,65 +234,6 @@ def test_install_source_rebuild_options_and_helper_scratch(tmp_path: Path) -> No
     )
 
 
-def test_minimal_bootstrap_does_not_install_system_set(tmp_path: Path) -> None:
-    script = runpy.run_path(str(DIRECTORY / "corvus-test-vm/build.py"))
-    stage = script["TestVmPackages"](
-        Settings(tmp_path, tmp_path, None, libc="musl", init="openrc")
-    )
-    assert {
-        "net-dns/cares-tools",
-        "sys-apps/kmod",
-        "sys-apps/util-linux",
-        "app-emulation/qemu-guest-agent",
-    } <= set(stage.atoms)
-    assert not {
-        "@system",
-        "sys-libs/musl",
-        "sys-apps/busybox",
-        "app-shells/bash",
-        "sys-apps/portage",
-        "sys-devel/gcc",
-    }.intersection(stage.atoms)
-
-
-@pytest.mark.parametrize("unexpected", [False, True])
-def test_immutable_cleanup_verifies_before_stripping(
-    tmp_path: Path, unexpected: bool
-) -> None:
-    script = runpy.run_path(str(DIRECTORY / "corvus-test-vm/build.py"))
-    root = tmp_path / "image"
-    for relative in (
-        "var/db/pkg/pkg",
-        "usr/share/locale/en_GB",
-        "usr/share/locale/de",
-        "usr/share/licenses/pkg",
-        "usr/lib",
-    ):
-        (root / relative).mkdir(parents=True, exist_ok=True)
-    (root / "usr/lib/libtest.so").write_text("runtime")
-    (root / "usr/lib/libtest.a").write_text("build")
-    stage = script["TestVmFinalize"](
-        Settings(tmp_path, tmp_path, None, libc="musl", init="openrc")
-    )
-    with patch.object(
-        PortageBackend,
-        "installed",
-        return_value=["sys-devel/gcc-1"] if unexpected else [],
-    ):
-        if unexpected:
-            with pytest.raises(RuntimeError, match="Unexpected"):
-                stage.clean(BuildContext(root))
-            assert (root / "var/db/pkg/pkg").exists()
-        else:
-            stage.clean(BuildContext(root))
-            assert not (root / "var/db/pkg").exists()
-            assert (root / "usr/share/locale/en_GB").exists()
-            assert not (root / "usr/share/locale/de").exists()
-            assert (root / "usr/share/licenses/pkg").exists()
-            assert (root / "usr/lib/libtest.so").exists()
-            assert not (root / "usr/lib/libtest.a").exists()
-
-
 @pytest.mark.parametrize("fail", [False, True])
 def test_postgresql_preserves_runtime_on_failure(tmp_path: Path, fail: bool) -> None:
     script = runpy.run_path(str(DIRECTORY / "common/development.py"))
@@ -357,103 +315,13 @@ def test_make_imports_dependencies_and_forwards_policy(
     )
     assert dependencies in result.stdout
     assert "../../integration_tests/keys build" in publication.stdout
-    assert '--var cache_dir="/tmp/cache"' in publication.stdout
-    assert '--var USEPKG="false" --var GETBINPKG="false"' in publication.stdout
-    assert "../gentoo IMAGE=gentoo-glibc-systemd-headless" not in result.stdout
-
-
-def test_vm_preserves_inherited_boot_layout(tmp_path: Path) -> None:
-    script = runpy.run_path(str(DIRECTORY / "corvus-test-vm/build.py"))
-    root = tmp_path / "image"
-    settings = Settings(Path("/dev/vdb"), tmp_path, None)
-    runner = Mock(spec=CommandRunner)
-    context = BuildContext(root, runner)
-    for relative in (
-        "boot/efi/EFI/BOOT",
-        "boot/grub",
-        "lib/modules/test",
-        "etc",
-        "bin",
-    ):
-        (root / relative).mkdir(parents=True)
-    for relative in (
-        "boot/vmlinuz-test",
-        "boot/efi/EFI/BOOT/BOOTX64.EFI",
-        "bin/serial-shell",
-    ):
-        (root / relative).touch()
-    (root / "boot/vmlinuz").symlink_to("vmlinuz-test")
-    (root / "bin/sh").symlink_to("busybox")
-    grub = root / "boot/grub/grub.cfg"
-    inherited_grub = (
-        "  linux /boot/vmlinuz root=/dev/vda3 rootfstype=ext2 rw net.ifnames=0\n"
-    )
-    grub.write_text(inherited_grub)
-    fstab = root / "etc/fstab"
-    fstab.write_text("/dev/vda3 / ext2 defaults 0 0\n")
-    inittab = root / "etc/inittab"
-    inittab.write_text(
-        "id:3:initdefault:\n"
-        "s0:3:respawn:/bin/serial-shell\n"
-    )
-    base = script["TestVmBase"](settings)
-    efi = root / "boot/efi/EFI/BOOT/BOOTX64.EFI"
-    efi.unlink()
-    with (
-        patch("subprocess.check_output", side_effect=["vfat\n", "ext2\n"]),
-        pytest.raises(
-            ValueError, match=r"Inherited boot artifact is missing: .*BOOTX64\.EFI"
-        ),
-    ):
-        base.validate(context)
-    assert runner.run.call_args.args[0] == ("umount", str(root))
-    runner.reset_mock()
-    efi.touch()
-    with patch("subprocess.check_output", side_effect=["vfat\n", "ext2\n"]):
-        base.validate(context)
-    assert [call.args[0] for call in runner.run.call_args_list] == [
-        ("mount", "-o", "ro", "/dev/vdb3", str(root)),
-        ("mount", "-o", "ro", "/dev/vdb2", str(root / "boot/efi")),
-        ("umount", str(root / "boot/efi")),
-        ("umount", str(root)),
-    ]
-    assert context.artifacts == {}
-    runner.reset_mock()
-    base.execute(context)
-    assert [call.args[0] for call in runner.run.call_args_list] == [
-        ("mount", "/dev/vdb3", str(root)),
-        ("mount", "/dev/vdb2", str(root / "boot/efi")),
-    ]
-    configuration = script["TestVmConfiguration"](settings)
-    with patch.dict(
-        configuration.configure_serial_console.__globals__,
-        {"ASSETS": DIRECTORY / "corvus-test-vm/assets"},
-    ):
-        configuration.configure_serial_console(context)
-    assert grub.read_text() == inherited_grub
-    assert fstab.read_text() == "/dev/vda3 / ext2 defaults 0 0\n"
-    expected_inittab = (
-            "id:3:initdefault:\n"
-            "s0:3:respawn:/sbin/agetty -L 115200 ttyS0 vt100\n"
+    for argument in ('cache_dir="/tmp/cache"', 'USEPKG="false"', 'GETBINPKG="false"'):
+        assert (f"--var {argument}" in publication.stdout) == (
+            image == "corvus-test-node"
         )
-    assert inittab.read_text() == expected_inittab
-    assert not (root / "bin/serial-shell").exists()
-    assert (root / "bin/sh").readlink() == Path("busybox")
-    context.close(failed=False)
-
-
-def test_stage_order_rejects_missing_runtime_interfaces(tmp_path: Path) -> None:
-    script = runpy.run_path(str(DIRECTORY / "corvus-test-vm/build.py"))
-    recipe = script["build_recipe"](
-        Settings(tmp_path, tmp_path, None, libc="musl", init="openrc")
-    )
-    recipe.stages = [
-        stage
-        for stage in recipe.stages
-        if not isinstance(stage, ChrootEnvironmentStage)
-    ]
-    with pytest.raises(ValueError, match="interfaces"):
-        BuildManager().plan(recipe, BuildContext(tmp_path))
+    if image == "corvus-test-vm":
+        assert "imgkiln.bundle" not in publication.stdout
+    assert "../gentoo IMAGE=gentoo-glibc-systemd-headless" not in result.stdout
 
 
 def test_overlay_sync_after_cached_tree(

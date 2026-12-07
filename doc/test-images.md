@@ -458,12 +458,13 @@ when deliberately publishing a replacement fixture.
 ### Default integration-test guest
 
 `make image IMAGE=corvus-test-vm` uses the native musl builder to apply an
-offline overlay to `gentoo-musl-openrc-minimal`. The guest inherits the 1 GiB
-disk, ext2 root, kernel, BIOS and UEFI boot files, and BusyBox shell. It adds
-SSH over TCP/VSOCK, QGA, ACPI shutdown, DHCPv4, DNS lookup, TPM and hardware
-inspection tools, and passwordless doas for `corvus`. The test-only serial
-credentials are `corvus:corvus`. SSH uses the shared integration-test key,
-and host keys are generated on first boot.
+offline overlay to `gentoo-musl-openrc-minimal`. The base provides the 1 GiB
+BIOS/UEFI disk, ext4 root, BusyBox shell, SSH over TCP and VSock, QGA, ACPI
+shutdown, DHCPv4, DNS, TPM and hardware tools, and a passwordless doas rule.
+The overlay sets the `corvus-test-vm` hostname, creates the `corvus` account
+with the serial password `corvus`, and installs the shared harness SSH public
+key. SSH accepts public-key authentication, and host keys are generated on
+first boot.
 
 The full recipe-build integration test deliberately builds the separate Alpine
 fixture under `yaml/corvus-test-vm-alpine/`, not a nested Gentoo toolchain. It

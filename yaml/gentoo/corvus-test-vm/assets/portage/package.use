@@ -1,6 +1,0 @@
-sys-apps/lshw -gtk
-app-crypt/tpm2-tss -fapi -policy
-app-crypt/tpm2-tools -fapi
-app-admin/doas -pam
-sys-apps/openrc -bash
-sys-apps/systemd-utils udev tmpfiles

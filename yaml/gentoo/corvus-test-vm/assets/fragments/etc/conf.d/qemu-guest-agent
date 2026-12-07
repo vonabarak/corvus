@@ -1,3 +1,0 @@
-
-# Udev can expose the virtio port after OpenRC starts the agent.
-GA_OPTIONS="${GA_OPTIONS} --retry-path"

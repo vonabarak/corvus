@@ -24,6 +24,7 @@ DISKS := $(if $(filter corvus-test,$(IMAGE)),gentoo-corvus-test,$(IMAGE))
 TEMPLATES := $(IMAGE)-bake $(filter corvus-test-node,$(IMAGE))
 PIPELINE := $(IMAGE)/$(IMAGE).yml
 IMPORT_DEPS := $(if $(filter corvus-test-vm,$(IMAGE)),musl-openrc-builder musl-openrc-minimal,glibc-systemd-builder glibc-systemd-headless)
+ifneq ($(IMAGE),corvus-test-vm)
 export GENTOO_CACHE_DIR ?= /data/corvus-cache
 USEPKG ?= true
 GETBINPKG ?= true
@@ -31,6 +32,7 @@ GENTOO_KEYSERVER ?= hkps://keys.gentoo.org
 export USEPKG GETBINPKG GENTOO_KEYSERVER
 BUILD_ARGS := --var cache_dir="$(GENTOO_CACHE_DIR)" --var USEPKG="$(USEPKG)" --var GETBINPKG="$(GETBINPKG)"
 BUILD_ARGS += --var portage_keyserver="$(GENTOO_KEYSERVER)"
+endif
 BUILD_DEPENDENCIES := build-dependencies
 
 # The key is a local input, not an image dependency; generate it before publication.
@@ -41,7 +43,9 @@ test-node-key:
 	+$(MAKE) -C ../../integration_tests/keys build
 endif
 
+ifneq ($(IMAGE),corvus-test-vm)
 LOCAL_PREREQUISITES += bundle
+endif
 include ../image.mk
 
 .PHONY: build-dependencies
