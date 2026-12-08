@@ -44,27 +44,26 @@ pipeline:
     provisioners:
     - file:
         from: ../../../integration_tests/keys/corvus-test-key.pub
-        to: /run/corvus-test-key.pub
+        to: /tmp/corvus-test-key.pub
         mode: '0644'
     - shell:
+        env:
+          root: /mnt/sysroot
         inline: |
           set -eu
-          root=/mnt/sysroot
-          key=/run/corvus-test-key.pub
+          key=/tmp/corvus-test-key.pub
           test -s "$key"
           test -b /dev/vdb3
           test "$(blkid -s TYPE -o value /dev/vdb3)" = ext4
           mkdir -p "$root"
           mount /dev/vdb3 "$root"
-          trap 'umount "$root"' EXIT
-          if [ ! -x "$root/etc/init.d/vsock-sshd" ] || [ ! -f "$root/etc/doas.conf" ]; then
-              echo 'Refresh gentoo-musl-openrc-minimal before building corvus-test-vm.' >&2
-              exit 1
-          fi
           printf '%s\n' 'hostname="corvus-test-vm"' > "$root/etc/conf.d/hostname"
           printf '\n%s\n' '127.0.0.1 corvus-test-vm' >> "$root/etc/hosts"
           chroot "$root" useradd --create-home --shell /bin/sh corvus
           printf '%s\n' 'corvus:corvus' | chroot "$root" chpasswd
+          install -m 0400 -o 0 -g 0 /dev/stdin "$root/etc/doas.conf" <<'DOAS'
+          permit nopass setenv { PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin } corvus
+          DOAS
           chroot "$root" doas -C /etc/doas.conf
           uid=$(chroot "$root" id -u corvus)
           gid=$(chroot "$root" id -g corvus)

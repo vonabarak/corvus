@@ -741,6 +741,8 @@ class TestVmTpm(_VmLifecycleBase):
             tpm = True
 
         with _TpmVm(self, name="tpm-lifecycle") as vm:
+            driver = vm.cap.guest_exec("modprobe tpm_crb")
+            assert driver.exit_code == 0, driver
             details = vm.cap.show()
             assert details.tpm is True
 

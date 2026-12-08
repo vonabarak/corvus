@@ -101,6 +101,8 @@ def test_vm_recipe_only_sets_guest_identity() -> None:
         "authorized_keys",
         "/etc/conf.d/hostname",
         "/etc/hosts",
+        '"$root/etc/doas.conf"',
+        "permit nopass setenv { PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin } corvus",
     ):
         assert setting in shell
     for command in ("emerge", "python3", "rc-update", "mkfs", "grub-install"):

@@ -397,6 +397,8 @@ class TestVmMigration(_MigrationCase):
                 timeout_sec=60.0,
                 msg=f"TPM VM {vm_name!r} did not reach running on alpha",
             )
+            driver = vm.guest_exec("modprobe tpm_crb")
+            assert driver.exit_code == 0, driver
 
             # Persist a primary key in swtpm. Reading its public portion after
             # migration proves the migrated state is usable, not merely copied.
@@ -432,6 +434,8 @@ class TestVmMigration(_MigrationCase):
                 timeout_sec=60.0,
                 msg=f"TPM VM {vm_name!r} did not reach running on beta",
             )
+            driver = vm.guest_exec("modprobe tpm_crb")
+            assert driver.exit_code == 0, driver
             details = vm.show()
             processes = self.node_beta.run(
                 "pgrep -af 'swtpm.*swtpm.sock' || true",

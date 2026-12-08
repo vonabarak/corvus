@@ -460,11 +460,11 @@ when deliberately publishing a replacement fixture.
 `make image IMAGE=corvus-test-vm` uses the native musl builder to apply an
 offline overlay to `gentoo-musl-openrc-minimal`. The base provides the 1 GiB
 BIOS/UEFI disk, ext4 root, BusyBox shell, SSH over TCP and VSock, QGA, ACPI
-shutdown, DHCPv4, DNS, TPM and hardware tools, and a passwordless doas rule.
+shutdown, DHCPv4, DNS, TPM and hardware tools, and the doas executable.
 The overlay sets the `corvus-test-vm` hostname, creates the `corvus` account
-with the serial password `corvus`, and installs the shared harness SSH public
-key. SSH accepts public-key authentication, and host keys are generated on
-first boot.
+with the serial password `corvus`, installs the shared harness SSH public
+key, and grants the account passwordless doas. SSH accepts public-key
+authentication and generates host keys on first boot.
 
 The full recipe-build integration test deliberately builds the separate Alpine
 fixture under `yaml/corvus-test-vm-alpine/`, not a nested Gentoo toolchain. It

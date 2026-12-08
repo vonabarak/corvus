@@ -137,6 +137,7 @@ class Vm:
     # (the subclass's `_post_start` is then responsible for whatever
     # readiness gate the test needs).
     wait_for_qga: bool = True
+    start_on_enter: bool = True
     # Default user the SSH wrapper authenticates as. Subclasses override
     # for cloud-init images whose default user differs (Ubuntu → ubuntu,
     # Debian → debian, AlmaLinux → almalinux, …).
@@ -216,8 +217,9 @@ class Vm:
             ci_cfg = self._cloud_init_config()
             if ci_cfg is not None:
                 self.client.cloud_init.set(cap.show().id, **ci_cfg)
-            cap.start(wait=self.wait_for_qga)
-            self._post_start()
+            if self.start_on_enter:
+                cap.start(wait=self.wait_for_qga)
+                self._post_start()
         except BaseException:
             self.__exit__(None, None, None)
             raise

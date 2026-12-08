@@ -60,6 +60,8 @@ class TestVmBalloon(SingleNodeCase):
 
     def test_balloon_rejects_vm_without_guest_driver(self) -> None:
         with VmSsh(self) as vm:
+            result = vm.cap.guest_exec("modprobe virtio_balloon")
+            assert result.exit_code == 0, result
             assert vm.cap.show().balloon
             vm.run("grep -l '^0x0005$' /sys/bus/virtio/devices/*/device")
             # Remove the driver entirely, rather than merely stopping a
@@ -83,6 +85,8 @@ class TestVmBalloon(SingleNodeCase):
 
     def test_balloon_reclaims_and_restores_guest_memory(self) -> None:
         with VmSsh(self) as vm:
+            driver = vm.cap.guest_exec("modprobe virtio_balloon")
+            assert driver.exit_code == 0, driver
             details = vm.cap.show()
             assert details.balloon
             before = _available_kb(vm)
