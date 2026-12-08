@@ -8,15 +8,8 @@ types: ``user``, ``managed``, ``tap``, ``bridge``, ``macvtap``,
 :mod:`test_vde_networking`, :mod:`test_vxlan`). The two left
 uncovered before this file:
 
-* **``user`` (SLIRP, the default).** Operators land here by default
-  when they ``--type user`` (or omit ``--type`` entirely). The
-  fact that *every* other test in the suite implicitly uses
-  ``type=user`` for outbound NICs (see harness ``Vm._net_ifs``)
-  means the path is exercised constantly — but nothing has ever
-  asserted its actual contract: canonical 10.0.2.x guest IP,
-  10.0.2.2 gateway routing back to the QEMU host, no inbound
-  reachability from outside, and the ``hostfwd=`` host-device
-  trick to expose a guest port.
+* **``user`` (SLIRP).** Covers DHCP, gateway and DNS configuration,
+  inbound isolation, and explicit port forwarding.
 * **Raw ``tap``** (distinct from ``bridge``: corvus-netd is not
   involved — the operator pre-creates the TAP). Same skeleton as
   the bridge test, but no host bridge in the picture.
@@ -71,19 +64,24 @@ def _poll_until(
     raise AssertionError(f"{msg} (waited {timeout_sec}s)")
 
 
+class _SlirpVm(Vm):
+    def _net_ifs(self) -> list[_NetIfOptions]:
+        return [{"type": "user"}]
+
+
 class TestUserModeSlirp(SingleNodeCase):
     """``type=user`` (SLIRP) semantics + hostfwd trick."""
 
-    def test_default_user_nic_gets_canonical_slirp_address(self) -> None:
+    def test_user_nic_gets_canonical_slirp_address(self) -> None:
         """A user-mode NIC lands the guest at 10.0.2.15 with
         gateway 10.0.2.2 — QEMU's documented defaults. Asserts via
         the daemon's QGA poller (which we already trust to surface
         the guest interface list) and a guest-side ``ip route``
         check for the gateway.
         """
-        with Vm(self) as vm:
+        with _SlirpVm(self) as vm:
             # Wait for the QGA poller to push the guest's IP back to
-            # the daemon. Mirrors test_vm_lifecycle.py's pattern;
+            # the daemon.
             # 30 s is comfortably above the poller's 10 s cadence.
             def _has_guest_ip() -> bool:
                 for nif in vm.cap.list_net_ifs():
@@ -133,16 +131,23 @@ class TestUserModeSlirp(SingleNodeCase):
         We don't assert outbound reachability here: the guest's
         actual ability to reach an arbitrary host:port depends on
         the test node's network stack and routing, which is harness
-        environment, not Corvus contract. ``test_default_user_nic_*``
+        environment, not Corvus contract. ``test_user_nic_*``
         above is enough to prove the NAT wiring is in place.
         """
         node = self.node
-        with Vm(self) as vm:
+        with _SlirpVm(self) as vm:
             # The Gentoo test image runs sshd on 22, so if SLIRP
             # forwarded inbound by accident we'd see a successful
             # connect. nc -z -w 2 returns 0 on connect, non-zero
             # on timeout/refused.
-            del vm  # explicit: the VM only needs to be alive
+            _poll_until(
+                lambda: (
+                    f"{SLIRP_GUEST_IP}/24"
+                    in vm.cap.guest_exec(f"ip -4 addr show dev {GUEST_NIC}").stdout
+                ),
+                timeout_sec=30.0,
+                msg=f"guest never acquired its SLIRP address {SLIRP_GUEST_IP}",
+            )
             probe = node.run(
                 f"nc -z -w 2 {SLIRP_GUEST_IP} 22",
                 check=False,
@@ -159,8 +164,7 @@ class TestUserModeSlirp(SingleNodeCase):
         ``SSH-2.0-…`` banner. After the VM stops, the port goes
         cold.
 
-        VmSsh's default already uses a user-mode NIC; we override
-        ``_net_ifs`` to add the hostfwd. VmSsh's VSOCK shell remains
+        The ``_net_ifs`` override adds the NIC with hostfwd. VmSsh's VSOCK shell remains
         the primary access path — we're only asserting that the
         hostfwd is honoured on the side."""
 

@@ -1,11 +1,16 @@
 """Verify that changing NIC models changes the PCI device in the guest."""
 
 from corvus_test_harness import SingleNodeCase, VmSsh
+from corvus_test_harness.vm import _NetIfOptions
 
 
 class TestNetworkModels(SingleNodeCase):
     def test_edit_model_changes_guest_pci_device(self) -> None:
-        with VmSsh(self) as vm:
+        class _NetworkVm(VmSsh):
+            def _net_ifs(self) -> list[_NetIfOptions]:
+                return [{"type": "user"}]
+
+        with _NetworkVm(self) as vm:
             assert len(vm.cap.show().net_ifs) == 1
             nic = vm.cap.show().net_ifs[0]
             assert nic.model == "virtio-net-pci"

@@ -278,15 +278,9 @@ class Vm:
         return [{"disk_ref": self.name, "interface": "virtio"}]
 
     def _net_ifs(self) -> list[_NetIfOptions]:
-        """Return the list of `vm.add_net_if` kwarg dicts to call
-        after drives are attached. Default: a single user-mode NIC
-        so VMs have outbound networking (DNS, internet) out of the
-        box. Tests that genuinely need no NIC override to return
-        ``[]``. SSH to the guest still rides over VSOCK in
-        :class:`VmSsh`; the user NIC is unrelated to the SSH
-        transport. Cloud-init subclasses override to add a hostfwd
-        for SSH-over-IP."""
-        return [{"type": "user"}]
+        """Return NIC options to attach before boot. Override for tests
+        that need guest networking. VmSsh connects over VSOCK."""
+        return []
 
     def _shared_dirs(self) -> list[_SharedDirOptions]:
         """Return the list of `vm.add_shared_dir` kwarg dicts to call

@@ -54,7 +54,6 @@ import time
 from collections.abc import Callable
 
 from corvus_test_harness import SingleNodeCase, VmSsh, WebGateway
-from corvus_test_harness.vm import _NetIfOptions
 from websockets.sync.client import connect as ws_connect
 
 
@@ -136,15 +135,7 @@ class TestObservability(SingleNodeCase):
         """Boot VM → /metrics → drive workload → re-scrape → /stats/history
         → /stats/ws. Single boot, sequential phases."""
 
-        # User-mode NIC so the agent's per-tap counters appear in the
-        # nets list (a no-NIC VM would still pass the counter-name
-        # checks via labels-missing, but it's a less informative
-        # assertion). See test_vm_lifecycle.py for the same pattern.
-        class _ObsVm(VmSsh):
-            def _net_ifs(self) -> list[_NetIfOptions]:
-                return [{"type": "user"}]
-
-        with _ObsVm(self) as vm:
+        with VmSsh(self) as vm:
             vm_id = vm.cap.show().id
             vm_name = vm.cap.show().name
 

@@ -203,6 +203,12 @@ the last reachability diagnostic.
 
 ### Networking and logging
 
+Inner test VMs boot without a NIC by default because Corvus suppresses QEMU’s
+implicit NIC when no interfaces are configured. Use QGA or `VmSsh` over VSOCK
+for guest commands. For tests that exercise guest networking, override
+`_net_ifs()` to return the required NIC options, such as
+`[{"type": "user"}]` for SLIRP. The harness attaches these NICs before boot.
+
 Networking tests drive a `corvus-netd` instance with `CAP_NET_ADMIN`; the netd
 smoke path launches it through `systemd-run` on the test node and tunnels
 Cap'n Proto over SSH so pytest itself stays unprivileged.

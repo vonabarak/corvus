@@ -4,7 +4,7 @@ module Corvus.NodeCommandSpec (spec) where
 
 import Corvus.Model (GraphicsAdapter (..))
 import Corvus.Node.Command (buildQemuCommandFromSpec)
-import Corvus.Node.VmSpec (VmAudioDeviceSpec (..), VmDriveSpec (..), VmSpec (..))
+import Corvus.Node.VmSpec (VmAudioDeviceSpec (..), VmDriveSpec (..), VmNetIfSpec (..), VmSpec (..))
 import Corvus.Qemu.Config (defaultQemuConfig)
 import Test.Hspec
 
@@ -78,6 +78,15 @@ scsiDrive =
 
 spec :: Spec
 spec = describe "buildQemuCommandFromSpec" $ do
+  it "disables implicit networking when no NIC is configured" $ do
+    qemuArgs baseSpec `shouldContain` ["-nic", "none"]
+
+  it "emits the configured NIC and its backend" $ do
+    let nic = VmNetIfSpec "user" "virtio-net-pci" "" "52:54:00:12:34:56"
+        args = qemuArgs baseSpec {vsNetIfs = [nic]}
+    args `shouldNotContain` ["-nic", "none"]
+    args `shouldContain` ["-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0,mac=52:54:00:12:34:56"]
+
   it "attaches the optional VirtIO devices when enabled" $ do
     let args = qemuArgs baseSpec {vsVsockCid = Just 1000}
     args `shouldContain` ["vhost-vsock-pci,guest-cid=1000,id=vsock0"]

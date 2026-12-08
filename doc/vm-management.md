@@ -78,7 +78,10 @@ never need to think about it. See [multi-node.md](multi-node.md)
 for the full algorithm and the same-node invariants this
 imposes downstream (disk attach + managed-NIC binding).
 
-A newly created VM has no disks or network interfaces. Attach them with `crv disk attach` and `crv net-if add` before starting.
+A newly created VM has no disks or network interfaces. Corvus launches QEMU
+with no NIC when the VM has no configured interfaces. Attach disks with
+`crv disk attach` and, if the guest needs networking, add an interface before
+boot. For example, `crv net-if add my-vm --type user` enables SLIRP networking.
 
 ### TPM 2.0
 

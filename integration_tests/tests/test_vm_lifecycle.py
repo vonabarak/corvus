@@ -32,7 +32,6 @@ from corvus_test_harness import (
     VmUefi,
     probe_spice_link,
 )
-from corvus_test_harness.vm import _NetIfOptions
 
 
 def _mem_total_kb(shell: VmShell) -> int:
@@ -347,17 +346,16 @@ class TestVmBootBasics(_VmLifecycleBase):
         variant). `VmSsh` handles the create/attach/start/wait-for-sshd
         sequence and the matching teardown; the body just runs
         commands and checks the guest is the image we expect.
-
-        A user-mode NIC is attached so the QGA-poller has a NIC
-        to report guest IPs against — VSOCK alone doesn't surface
-        in `guest-network-get-interfaces` output.
         """
+        with VmSsh(self) as vm:
+            assert not vm.cap.list_net_ifs()
+            assert vm.run("ls -1 /sys/class/net").stdout.splitlines() == ["lo"]
+            pci = vm.run("lspci -n")
+            assert pci.exit_code == 0 and pci.stdout.strip(), pci
+            assert not any(
+                line.split()[1].startswith("02") for line in pci.stdout.splitlines()
+            ), pci.stdout
 
-        class _VmSshWithUserNic(VmSsh):
-            def _net_ifs(self) -> list[_NetIfOptions]:
-                return [{"type": "user"}]
-
-        with _VmSshWithUserNic(self) as vm:
             r = vm.run("uname -s")
             assert r.exit_code == 0
             assert r.stdout.strip() == "Linux"
@@ -413,25 +411,6 @@ class TestVmBootBasics(_VmLifecycleBase):
                     break
             assert hc1 > hc0, (
                 f"last_healthcheck didn't advance within 30s; before={hc0!r}, after={hc1!r} — steady-state poller isn't running"
-            )
-
-            # Guest-IP advertisement: the poller's secondary job.
-            # The user NIC eth0 is set up by Gentoo's DHCP client at
-            # boot; the poller calls `guest-network-get-interfaces`
-            # and propagates the CIDR address back to the daemon
-            # within a couple of healthcheck cycles.
-            deadline = time.monotonic() + 30.0
-            guest_ips = None
-            while time.monotonic() < deadline:
-                for nif in vm.cap.list_net_ifs():
-                    if nif.guest_ip_addresses and "/" in nif.guest_ip_addresses:
-                        guest_ips = nif.guest_ip_addresses
-                        break
-                if guest_ips:
-                    break
-                time.sleep(2.0)
-            assert guest_ips, (
-                "QGA poller never reported guest_ip_addresses within 30s — guest-network-get-interfaces path didn't reach the daemon"
             )
 
     def test_status_transitions_through_starting_and_stopping(self) -> None:
@@ -559,15 +538,7 @@ class TestVmBootBasics(_VmLifecycleBase):
         """
         import time
 
-        class _StatsVm(VmSsh):
-            def _net_ifs(self) -> list[_NetIfOptions]:
-                # User-mode NIC so the agent has *some* tap to sample
-                # (we don't assert on net counters specifically — too
-                # racy for a smoke test — but the populated drives
-                # row guarantees the sampler runs at all).
-                return [{"type": "user"}]
-
-        with _StatsVm(self) as vm:
+        with VmSsh(self) as vm:
             # Two 10 s poller cycles + a small buffer.
             time.sleep(22)
             details = vm.cap.show()

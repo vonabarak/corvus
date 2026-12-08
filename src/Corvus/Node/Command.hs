@@ -73,7 +73,9 @@ buildQemuCommandFromSpec QemuConfig {..} spec monitorSock qmpSock serialSock gue
       , concatMap audioArgsSpec (VS.vsAudioDevices spec)
       , monitorArgs
       , concatMap driveArgsSpec (VS.vsDrives spec)
-      , concatMap netArgsSpec (zip [0 ..] (VS.vsNetIfs spec))
+      , if null (VS.vsNetIfs spec)
+          then ["-nic", "none"]
+          else concatMap netArgsSpec (zip [0 ..] (VS.vsNetIfs spec))
       , concatMap sharedDirArgsSpec (zip [0 ..] (VS.vsSharedDirs spec))
       , -- Prefer CD-ROM boot when one is attached; see the
         -- matching block in `buildCommandWithSockets`.

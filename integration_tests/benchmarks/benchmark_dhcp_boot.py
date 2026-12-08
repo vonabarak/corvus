@@ -450,7 +450,7 @@ class TestDhcpBootBenchmark(SingleNodeCase):
                                         "network_ref": self.network_ref,
                                     }
                                 ]
-                            return super()._net_ifs()
+                            return [{"type": "user"}]
 
                     # VM owns the disposable per-run overlay. Delay the first
                     # start so packet capture and the timers can be armed.
