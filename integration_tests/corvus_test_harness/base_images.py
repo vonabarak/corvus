@@ -1,7 +1,7 @@
 """Register pre-baked OS images with the inner Corvus daemon.
 
-The test image's `home-corvus-VMs-BaseImagesRO.mount` (baked in
-[`yaml/gentoo/corvus-test-node/assets/systemd/`](../../yaml/gentoo/corvus-test-node/assets/systemd/)) virtiofs-mounts
+The `home-corvus-VMs-BaseImagesRO.mount` unit in gentoo-rescue's
+`corvus-test-node-base` image virtiofs-mounts
 the host's `~/VMs/BaseImages` read-only at `/home/corvus/VMs/BaseImagesRO`
 inside the test VM. The node's own writable `BaseImages` holds test outputs.
 This module:

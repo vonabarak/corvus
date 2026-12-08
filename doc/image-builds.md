@@ -891,12 +891,9 @@ once before building):
 
 Offline-overlay builds:
 
-- [yaml/gentoo/corvus-test/corvus-test.yml](../yaml/gentoo/corvus-test/corvus-test.yml) —
-  Gentoo development image built with `offline-overlay` from
-  `gentoo-glibc-systemd-headless-cloudinit`, using a separate 40 GB helper. The artifact keeps
-  its base size and first-boot state. Writable virtiofs package caches are shared
-  during the bake and automounted in the runtime VM; repositories use tmpfs
-  during the bake and must be synchronized once after boot.
+- [yaml/gentoo/corvus-test-node/corvus-test-node.yml](../yaml/gentoo/corvus-test-node/corvus-test-node.yml) —
+  a Gentoo integration node built as an offline overlay of the imported shared
+  base. The overlay creates the integration account and installs the local SSH key.
 
 - [yaml/gentoo/corvus-test-vm/corvus-test-vm.yml](../yaml/gentoo/corvus-test-vm/corvus-test-vm.yml) —
   the Gentoo musl/OpenRC integration guest (BIOS+UEFI, SSH over TCP/VSOCK,

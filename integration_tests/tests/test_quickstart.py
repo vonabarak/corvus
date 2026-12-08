@@ -21,9 +21,9 @@ itself, defeating the purpose of testing the one-shot path.
 Python build deps that corvus-admin needs (``dev-python/{pip,
 click,cryptography,jinja,pyyaml,pycapnp}``). The portage tree
 isn't mounted on a *running* test node, so the deps cannot be
-emerged at test time — they have to be baked in by
-``yaml/gentoo/corvus-test-node/corvus-test-node.yml``. Rebuild the
-image after pulling this commit:
+emerged at test time. They are baked into gentoo-rescue's
+``corvus-test-node-base``. To refresh the integration node from the
+published base, run:
 
     make image-rebuild IMAGE=corvus-test-node
 """
@@ -42,8 +42,7 @@ from corvus_test_harness.cases import IntegrationTestCase, state_for
 from corvus_test_harness.topology import NodeRole, Topology
 
 # Where the harness mounts the host's repo when ``attach_source=True``.
-# Matches the systemd mount unit baked into the test-node image at
-# yaml/gentoo/corvus-test-node/assets/systemd/mnt-corvus.mount.
+# Matches the mnt-corvus.mount unit in gentoo-rescue's corvus-test-node-base.
 SRC_MOUNT = "/mnt/corvus"
 
 # User on the node that runs everything (matches the test-node

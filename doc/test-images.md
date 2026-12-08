@@ -45,23 +45,21 @@ publication. `image-check` checks every declared output without publishing.
 removes reusable download caches where declared. Published resources, runtime
 VMs, writable disks, SSH keys, and caches survive ordinary cleanup.
 
-[Corvus Gentoo recipes](image-builder.md) use Imgkiln and live in
-`yaml/gentoo/`. Corvus imports the reusable builders and headless disks from
-[gentoo-rescue](https://github.com/vonabarak/gentoo-rescue), where their recipes
-are maintained. Each import resolves the published SHA-256 manifest and reuses
-the registered disk when the checksum matches. Headless imports also register
-the BIOS and UEFI runtime templates.
+Corvus imports the reusable builders, headless disks, and shared
+`corvus-test-node-base` from [gentoo-rescue](https://github.com/vonabarak/gentoo-rescue).
+Each import resolves the published SHA-256 manifest and reuses the registered
+disk when the checksum matches. Headless imports also register BIOS and UEFI
+runtime templates.
 
 ```sh
 make image IMAGE=gentoo-glibc-systemd-headless-cloudinit
-make image IMAGE=gentoo-corvus-test
 make image IMAGE=corvus-test-node
 make image IMAGE=corvus-test-vm
 ```
 
-The development and test-node recipes prepare the glibc builder and plain
-headless base. The test VM prepares the musl builder. Derived builds skip when
-stored metadata matches the recipe and resolved source versions.
+The test node prepares the glibc builder and shared node base. The test VM
+prepares the musl builder and minimal base. Derived builds skip when stored
+metadata matches the recipe and resolved source versions.
 See [build metadata comparison](image-builds.md#how-update-compares-metadata).
 
 Both headless image flavors support BIOS and UEFI boot. The
@@ -74,70 +72,6 @@ is the ext4 root filesystem occupying the remaining space. Cloud-init grows
 partition 3 and its filesystem when the virtual disk is enlarged. GRUB is
 installed for both firmware types, with an EFI fallback executable that does
 not require preconfigured firmware boot entries.
-
-Rebuild previously published headless images and their development/test-node
-derivatives before using this layout; existing images with root on partition 2
-are not converted. Use `make image-rebuild IMAGE=gentoo-corvus-test` for the headless and
-development chain, then `make image-rebuild IMAGE=corvus-test-node` for the test node.
-
-### Gentoo image cleanup
-
-Every locally built Gentoo image cleans and verifies build residue before
-publication. The check inspects the root filesystem through a private,
-non-recursive bind mount, exposing stored files beneath transient cache,
-repository, and tmpfs mounts without touching their shared contents.
-Upstream imports are unchanged. Both reusable builders retain `/var/db/repos`;
-all other built images must leave it empty.
-
-The checked directories are `/var/cache/{binpkgs,binhost,distfiles}`, `/var/db/repos`,
-`/tmp`, `/var/tmp` (including Portage build scratch), `/var/log/portage`,
-`/var/lib/portage/{elog,failed,logs}`, and `/usr/local/lib/corvus-build`.
-They must be absent or contain only empty directory trees. `/var/log/emerge*`
-entries must be absent, including zero-byte log files. Cleanup does not follow
-symlinks; unsafe ancestor symlinks fail finalization. Remaining files are listed
-and prevent publication. Installed package records, Portage configuration and
-world files, application data, and unrelated runtime logs are preserved.
-
-Runtime builds also reset clone identity and write image metadata. All builds
-flush writes and trim the root and mounted EFI filesystems before publication.
-Unsupported discard emits a warning and does not fail the build; image
-compaction remains enabled separately. Offline glibc and musl builds
-run in the helper VM's main mount namespace. Successful builds release tracked
-mounts in reverse order; failed builds and HUP/INT/TERM interruptions preserve
-workspaces and any mounts still active when the failure occurred. The cache lock
-is released so another VM can build. Old Portage cache generations remain on
-disk for retained VMs that may still have them mounted.
-Bind destinations use private propagation so target mount events do not propagate
-back to their source mounts. All Gentoo build recipes use `cleanup: onSuccess`,
-retaining the helper VM and artifact disk on failure.
-
-Connect to the retained helper with `ssh corvus@vsock%<CID>` (find its CID with
-`crv vm show <ID>`). Inspect the artifact with `sudo findmnt -R /mnt/sysroot`,
-all build mounts with `sudo findmnt`, and attached partitions with `lsblk -f`.
-Mounts remain visible after the provisioning shell exits, until manual unmount
-or VM shutdown. Mounts already detached by a completed build phase are not
-recreated after a later failure. Cleanup failures can leave partially released
-resources; inspect the remaining mounts before removing any workspace. Use a
-fresh helper for another build rather than rerunning over preserved mounts.
-
-Each recipe lives in its own directory under `yaml/gentoo/`, with its YAML,
-Python entry point, and recipe-specific assets. Shared assets live in `common/`.
-The headless recipes use separate `build-base.py` and `build-cloudinit.py` scripts.
-The Makefile bundles these scripts with Imgkiln into standalone
-`.pyz` files before publication. See the [Gentoo build guide](../yaml/gentoo/README.md)
-and [Corvus Gentoo recipe guide](image-builder.md).
-
-Both builds select a cached or freshly synced repository before package selection.
-The runtime images use UTC, localhost defaults, locked root passwords, and fresh
-machine and SSH identities.
-Cloud-init variants share NoCloud, the default user, and root growth settings.
-All four end-user cloud-init templates inject the `corvus` SSH key and run
-`passwd -d root` on first boot, enabling passwordless root console login. This
-does not change sshd authentication settings; baked images still lock root.
-Builder and standalone development user-data retain their separate policies.
-Locale handling, service setup, and package sets remain specific to each image.
-Documentation/development-file stripping and forbidden-package checks belong only
-to the immutable `corvus-test-vm` guest.
 
 Use `make image IMAGE=gentoo-musl-openrc-headless` to import the plain musl
 disk, or `IMAGE=gentoo-musl-openrc-headless-cloudinit` for the NoCloud variant.
@@ -184,170 +118,9 @@ These historical observations do not describe the current musl package policy
 and are not size limits. The existing regular image had a
 20 GiB virtual disk and musl had 4 GiB, so filesystem metadata also differs.
 
-Small provisioning steps live inline; larger steps remain in `scripts/`.
-Expanded script contents participate in build metadata.
-
-Provision `/data/corvus-cache` on the execution node with permissions allowing
-VM root to write through virtiofs. When the node agent runs as an ordinary user,
-that host user must be able to create directories and files in each cache
-subdirectory too. A root-owned `packages/x86-64` directory with mode `0755` prevents
-binary package writes in this setup. Repair its ownership on the execution node,
-for example `sudo chown -R <node-agent-user>:<node-agent-group> /data/corvus-cache/packages/x86-64`.
-The recipes check directory creation and file writes before starting Portage.
-Binary package directories follow the variant names in Gentoo's
-[amd64 23.0 binpackage layout](https://distfiles.gentoo.org/releases/amd64/binpackages/23.0/).
-Portage manages the package category directories and indexes inside each variant:
-
-```text
-/mnt/corvus-cache/
-├── packages/
-│   ├── x86-64/      # Locally built glibc binary packages
-│   └── x86-64_musl/ # Locally built musl binary packages
-├── binhost/
-│   ├── x86-64/      # Downloaded official glibc binary packages
-│   └── x86-64_musl/ # Downloaded official musl binary packages
-├── distfiles/       # Shared source downloads and bootstrap stage archives
-├── portage/         # Verified Gentoo tree generations selected by current
-└── kernels/         # Compiled kernel archives
-```
-
-Directories are created as needed; there is no automatic migration. Move existing
-`x86-64/` and `x86-64_musl/` directories into `packages/` to reuse locally compiled
-packages. For older layouts, move `binpkgs` to `packages/x86-64`, `musl/binpkgs`
-to `packages/x86-64_musl`, and `binhost/binhost` to `binhost/x86-64`.
-Existing `binhost/x86-64`, `distfiles`, and `kernels` caches remain valid.
-Override the host path throughout the dependency chain with:
-
-```sh
-make image IMAGE=gentoo-corvus-test GENTOO_CACHE_DIR=/srv/corvus-cache
-```
-
-For direct CLI builds, pass `--var cache_dir=/srv/corvus-cache` to each consuming
-recipe. Distfiles, downloaded official binaries, and locally compiled packages
-are cached separately inside this directory. Every package installation uses
-`--buildpkg`; `emerge-webrsync -k` also keeps repository snapshots and their
-verification files in the distfiles cache. Python bake stages reuse the verified
-tree at `portage/current/gentoo` when its repository timestamp is at most 24 hours
-old. A missing, invalid, or older tree triggers signed snapshot and rsync
-refresh. Imgkiln publishes the refreshed tree under the workspace lock and
-bind-mounts the selected tree read-only. Builder publication clears the
-repository contents beneath the mount before detaching it.
-
-Built kernels and modules are stored under
-`kernels/` as `kernel-<ebuild-version>-<config-sha256>.tar.gz`. The shared kernel
-script restores matching archives into the target instead of compiling again;
-the latest stable amd64 ebuild in the local repository selects the source version.
-Sources are installed only on a cache miss. Ebuild revisions and the supplied
-kernel configuration are part of the cache key; changes produce a new archive.
-Neither reusable builder preinstalls kernel sources. Archives also include the
-matching `System.map` and kernel config and are published atomically after a successful build. Delete an archive to force
-recompilation with the same sources and configuration.
-The first build can take substantially longer than subsequent builds. Bake
-commands disable Portage’s `userfetch` and `userpriv` features: downloads and
-ebuild phases run as guest root, including live-package Git fetches during
-`src_unpack`. Root can write through the share even when the host cannot map
-the guest `portage` UID. These features are applied to each package installation, including native build
-dependencies. Portage discards environment `FEATURES` overrides for native build
-dependencies when `ROOT` points at another root, so the build host's `make.conf`
-also disables `userfetch`, `userpriv`, and implicit `getbinpkg`. The shared
-Portage library enables signature verification and requires signatures on the
-official Gentoo binhosts. Downloaded packages remain in a separate binhost cache,
-so this requirement applies to cached downloads as well. Unsigned locally built
-packages in the trusted shared package cache remain usable; signatures on signed
-packages are checked. Both persisted build-host policy and installation wrappers
-explicitly disable `binpkg-ignore-signature`, including for native dependencies.
-
-Before syncing, Imgkiln checks for the packaged Gentoo release keys,
-configures signed snapshots and rsync metadata, and runs getuto to initialize
-the package keyring. A cache refresh uses gemato and GnuPG from the builder.
-The cloud-init seeds already provide the guest agent used to upload the
-provisioning scripts.
-
-Key refresh for repository verification uses HKPS instead of WKD. All Gentoo
-build recipes accept `portage_keyserver`, defaulting to `hkps://keys.gentoo.org`.
-Set `GENTOO_KEYSERVER=hkps://keyserver.ubuntu.com` when using Make; the setting
-propagates through dependency builds. Changing the server does not change the
-trusted keys or relax verification. Package key trust is managed by getuto using
-Gentoo's packaged release keys.
-
-Managed configurations remove
-inherited `FEATURES` and `EMERGE_DEFAULT_OPTS` assignments before applying the
-build host policy. Build environments explicitly set `DISTDIR` and `PKGDIR` to
-`/mnt/corvus-cache/distfiles` and `/mnt/corvus-cache/packages/x86-64`, so selecting another
-ROOT or SYSROOT does not redirect the caches. The from-scratch target's
-distfiles and package cache directories stay empty during the build; those
-shared caches are not mounted inside SYSROOT.
-
-Gentoo recipes accept `USEPKG` and `GETBINPKG`, both defaulting to `true`.
-Pass them as Make variables or YAML build variables (`--var USEPKG=false`).
-For a build that installs packages from source, run:
-
-```sh
-make -C yaml/gentoo build IMAGE=corvus-test USEPKG=false GETBINPKG=false
-```
-
-The controls propagate through dependency builds and musl bootstrap installations.
-`USEPKG` enables cached binary packages; `GETBINPKG` enables binhost downloads
-and, following Portage semantics, also enables binary package use. Disable both
-to select sources. Values must be `true` or `false`. Every installation still
-uses `--buildpkg` to cache compiled packages. Already installed packages and
-cached kernel archives are reused; these controls do not force reinstallation.
-The live Corvus ebuild and pycapnp keep their explicit source-build exceptions.
-The builder's cloud-init first-start guest-agent installation always passes
-`--usepkg --getbinpkg` explicitly, regardless of these controls; its later build
-provisioning honors them.
-
-The intermediate builder retains `/var/db/repos` on its filesystem so the
-from-scratch build can use it. The new headless root has an empty repository
-directory. During provisioning, the helper binds the Gentoo cache and any build-specific
-Git overlays into the target. The published disks contain no Portage tree. The
-bake host exposes caches at
-`/mnt/corvus-cache` and temporary `/var/cache` bind mounts. The development VM also receives the cache share, with an optional
-systemd automount at `/mnt/corvus-cache`. Its Portage configuration points directly
-to `distfiles`, `packages/x86-64`, and `binhost/x86-64` inside that share.
-The development guest disables `userfetch` so downloads run as root and avoid
-ownership changes for the guest `portage` user on the host cache.
-Other runtime templates do not attach caches.
-The external host cache survives both `clean` and `cache-clean`.
-
-The development recipe uses `offline-overlay` with `gentoo-glibc-systemd-headless-cloudinit`
-as its artifact source. A separate 40 GB helper boots the shared glibc builder and waits
-for Cloud-init to grow its filesystem. Package installation runs natively on the helper with `ROOT=/mnt/sysroot` and
-`--root-deps`, retaining development/build dependencies in the artifact as well
-as on the helper. Compilation uses a temporary workspace on the helper's
-`/var/tmp`; the artifact keeps the base image's size (currently 20 GB).
-The artifact never boots during provisioning, preserving Cloud-init first-boot
-state. One helper-side script orchestrates the build; only individual target
-commands (PostgreSQL initialization and installed-version queries) use chroot.
-PostgreSQL runs temporarily with a local-only socket on the artifact’s private
-`/run` and stops before mounts are released. Runtime services are enabled with
-`systemctl --root` for the first real boot.
-
-Development images contain no Portage repositories. After boot, run
-`sudo emerge --sync` once before testing package reinstalls or changing USE flags;
-the synchronized repositories then persist on the VM's writable disk. Distfiles,
-local binary packages, and downloaded binhost packages reuse the writable host
-cache. For example, `sudo emerge --ask --oneshot app-emulation/corvus` reinstalls
-Corvus using the configured caches. Changing USE flags can require recompilation.
-The final apply keeps `ifExists: skip`: an existing `gentoo-corvus-test` VM is
-preserved. Remove and recreate it explicitly to adopt a rebuilt artifact and
-its shared-directory configuration.
-
-Published systems retain the systemd no-multilib profile, official binhost,
-runtime NFS tools, and UTF-8 locales. Cloud-init uses `locale: false` because
-localedef generates the locales during the bake.
-
-`make -C yaml/gentoo ensure IMAGE=<name>` fills missing outputs and dependencies
-with `skip`. When all outputs exist, it performs no upstream downloads or
-publication. Node-image ensure operations use this presence-only path; ordinary
-node builds refresh the imported glibc builder and base.
-
-To force the chain, use `make image-rebuild IMAGE=gentoo-glibc-systemd-headless`; use
-`IMAGE=gentoo-corvus-test` to force the development image and its upstream chain too.
-Forced builds publish fresh versions and retain old ones. Build metadata does
-not detect changes inside external Portage repositories, mirrors, or shared
-directories; force a rebuild to pick up those
-changes when the declared inputs and upstream image checksum are unchanged.
+Build-time Portage caches and package selection are managed in gentoo-rescue.
+Its `corvus-test-node-full` recipe builds the development image and registers
+its Cloud-init runtime template.
 
 ## Import ownership
 
@@ -376,7 +149,9 @@ must be refreshed. Direct CLI invocation requires preparing dependencies first.
 
 For direct Gentoo CLI use, import the matching builder first with
 `make image IMAGE=gentoo-glibc-systemd-builder` or
-`make image IMAGE=gentoo-musl-openrc-builder`. Also import the plain glibc headless disk for development and test-node recipes.
+`make image IMAGE=gentoo-musl-openrc-builder`. The test-node recipe needs
+`make image IMAGE=corvus-test-node-base`. The inner test VM needs
+`make image IMAGE=gentoo-musl-openrc-minimal`.
 
 The shared VirtIO-Win medium belongs to `yaml/virtio-win/`; the Windows Server
 installation ISO belongs to `yaml/windows-server-media/`. Both Windows recipes
@@ -400,10 +175,10 @@ consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
 
 ## Recipe catalogue
 
-
 | Image | Directory | Artifact and use |
 | --- | --- | --- |
-| `corvus-test-node` | `yaml/gentoo/` | `corvus-test-node`, the Gentoo outer node used by every topology. Imports the glibc builder and plain headless base. |
+| `corvus-test-node-base` | `yaml/gentoo/imports/` | Shared Gentoo node image imported from gentoo-rescue with SHA-256 verification. |
+| `corvus-test-node` | `yaml/gentoo/` | `corvus-test-node`, the Gentoo outer node used by every topology. Imports the glibc builder and shared node base. |
 | `corvus-test-vm` | `yaml/gentoo/` (`IMAGE=corvus-test-vm`) | `BaseImages/Gentoo/<id>-corvus-test-vm.qcow2`, the inner musl/OpenRC VM used by Linux lifecycle, storage, network, and virtiofs tests. Imports the musl/OpenRC builder and minimal base. |
 | `freebsd` | `yaml/freebsd/` | FreeBSD 15.1 NoCloud source and `freebsd15` template. |
 | `freebsd-headless` | `yaml/freebsd/` | [Serial-console FreeBSD with preinstalled QGA](../yaml/freebsd/README.md); prepares `freebsd` first. |
@@ -417,31 +192,19 @@ consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
 | `key` | `integration_tests/keys/` | The SSH keypair embedded in the node and inner-VM images, used by the harness tunnel. |
 | `gentoo-glibc-systemd-builder` | `yaml/gentoo/` | Native tool overlay of the registered glibc/systemd headless cloud-init image. |
 | `gentoo-musl-openrc-builder` | `yaml/gentoo/` | Native tool overlay of the registered musl/OpenRC headless cloud-init image. |
-| `gentoo-glibc-systemd-headless` | `yaml/gentoo/` | `gentoo-glibc-systemd-headless` and `gentoo-glibc-systemd-headless-cloudinit`. The plain disk is the base for both Corvus development and test-node images. |
+| `gentoo-glibc-systemd-headless` | `yaml/gentoo/` | `gentoo-glibc-systemd-headless` and `gentoo-glibc-systemd-headless-cloudinit`. The plain disk is the upstream parent of `corvus-test-node-base`. |
 | `gentoo-musl-openrc-headless` | `yaml/gentoo/` | `gentoo-musl-openrc-headless` and `gentoo-musl-openrc-headless-cloudinit`, Imported musl/OpenRC runtimes with BIOS/UEFI templates. |
-| `gentoo-corvus-test` | `yaml/gentoo/` | Corvus development image. Imports the glibc builder and plain headless base. |
 | `windows-11` | [yaml/windows-11/](../yaml/windows-11/README.md) | `BaseImages/Windows11/<id>-windows-11-pro-base.qcow2`, a generalized, decrypted Windows 11 Pro overlay base. The runtime template gives each VM its own TPM. Requires registered `windows-11-iso` media; missing VirtIO-Win media is downloaded automatically. |
 | `windows-11-desktop` | [yaml/windows-11-desktop/](../yaml/windows-11-desktop/README.md) | Generalized Windows 11 desktop with Total Commander, Firefox, PDF-XChange Editor and Process Explorer; consumes the Windows 11 base and publishes `windows-11-desktop`. |
 | `debian-nginx` | `yaml/debian-nginx/` | `debian-12-nginx`, an example Debian 12 nginx derivative built from the multi-OS Debian base. |
 | `ubuntu-nginx` | `yaml/ubuntu-nginx/` | `ubuntu26-nginx`, an example Ubuntu 26.04 nginx derivative built from the multi-OS Ubuntu base. |
 | `monitor` | `yaml/corvus-monitor/` | `corvus-monitor`, a Debian 12 Prometheus and Grafana image. Set `CORVUS_WEB_TARGET=host:port` when building to bake a Corvus metrics endpoint into its dashboard configuration. |
 
-The test-node recipe lives in `yaml/gentoo/corvus-test-node/corvus-test-node.yml`. Build it with
-`make image IMAGE=corvus-test-node` or `make -C yaml/gentoo build IMAGE=corvus-test-node`;
-both prepare the registered dependencies and integration SSH key.
-It uses the same Gentoo cache as the headless and development images. Run
-`make image IMAGE=corvus-test-node GENTOO_CACHE_DIR=/srv/corvus-cache` to override the default `/data/corvus-cache` throughout its dependency chain.
-The shared glibc builder VM provisions an offline overlay of
-`gentoo-glibc-systemd-headless` and attaches this directory through
-virtiofs; downloads, built packages, and official binaries use its `distfiles`,
-`packages/x86-64`, and `binhost/x86-64` subdirectories. The recipe checks directory creation and
-file writes, disables `userfetch` and `userpriv` only during provisioning, and
-shares the verified Gentoo tree through the Portage cache. The node and
-development builds sync the `vonabarak` and `haskell` Git overlays separately
-on every build, including when the Gentoo tree is already cached.
-Published nodes contain neither repository trees nor cache mounts; their normal
-Portage configuration remains suitable for local package installation. The runtime
-template and integration harness do not attach the build cache.
+The [test-node recipe](../yaml/gentoo/corvus-test-node/corvus-test-node.yml)
+adds the `corvus` account, passwordless sudo for the integration harness, and
+its local SSH public key to an offline overlay of `corvus-test-node-base`.
+Build it with `make image IMAGE=corvus-test-node`. The runtime template and
+integration harness use the inherited services and host fixture shares.
 
 The test-node exposes the host `~/VMs/BaseImages` tree to the inner daemon.
 The harness snapshots the outer daemon's `latest` catalogue once per test

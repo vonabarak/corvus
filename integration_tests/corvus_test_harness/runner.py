@@ -62,8 +62,8 @@ class NodeShellRunner(Runner):
         intact even when OpenSSL writes 8-bit PEM.
 
         Owner is forced to ``corvus:corvus`` because every
-        Corvus service in the test image runs as that user (see
-        ``yaml/gentoo/corvus-test-node/assets/systemd/corvus-*.service``) — a
+        Corvus service in the test image runs as that user (see the
+        systemd assets for gentoo-rescue's ``corvus-test-node-base``) — a
         naïve ``sudo install`` would leave the file owned by
         ``root:root`` and the daemon couldn't read its own
         0600-mode private key. The matching gap in
