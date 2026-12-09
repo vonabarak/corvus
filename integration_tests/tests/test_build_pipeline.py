@@ -220,20 +220,10 @@ class TestBuildPipeline(SingleNodeCase):
             "printf '%s\\n' '{\"id\":42}'\n"
         )
         fake.chmod(0o755)
-        directory = (
-            tmp_path
-            / "yaml"
-            / ("gentoo" if recipe in {"corvus-test-node", "corvus-test-vm"} else recipe)
-        )
-        image_args = (
-            [f"IMAGE={recipe}"]
-            if recipe in {"corvus-test-node", "corvus-test-vm"}
-            else []
-        )
         for target in ("check", "ensure"):
             result = subprocess.run(
-                ["make", "--no-print-directory", target, f"CRV={fake}", *image_args],
-                cwd=directory,
+                ["make", "--no-print-directory", target, f"CRV={fake}"],
+                cwd=tmp_path / "yaml" / recipe,
                 capture_output=True,
                 text=True,
                 check=False,

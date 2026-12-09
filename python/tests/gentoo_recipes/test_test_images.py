@@ -7,7 +7,7 @@ import pytest
 
 import yaml
 
-DIRECTORY = Path(__file__).resolve().parents[3] / "yaml/gentoo"
+DIRECTORY = Path(__file__).resolve().parents[3] / "yaml"
 
 
 def test_vm_recipe_only_sets_guest_identity() -> None:
@@ -19,7 +19,7 @@ def test_vm_recipe_only_sets_guest_identity() -> None:
     assert build["sourceImage"] == "gentoo-musl-openrc-minimal"
     assert "size" not in build["target"]
     key, provision = build["provisioners"]
-    assert key["file"]["from"].endswith("/corvus-test-key.pub")
+    assert key["file"]["from"] == "../../integration_tests/keys/corvus-test-key.pub"
     shell = provision["shell"]["inline"]
     subprocess.run(["bash", "-n"], input=shell, text=True, check=True)
     for setting in (
@@ -59,7 +59,7 @@ def test_make_imports_dependencies_and_forwards_policy(
             "USEPKG=false",
             "GETBINPKG=false",
         ],
-        cwd=DIRECTORY,
+        cwd=DIRECTORY / image,
         capture_output=True,
         text=True,
         check=True,
@@ -78,7 +78,7 @@ def test_make_imports_dependencies_and_forwards_policy(
             "USEPKG=false",
             "GETBINPKG=false",
         ],
-        cwd=DIRECTORY,
+        cwd=DIRECTORY / image,
         capture_output=True,
         text=True,
         check=True,
@@ -98,13 +98,41 @@ def test_node_recipe_only_sets_guest_identity() -> None:
     assert build["strategy"] == "offline-overlay"
     assert build["sourceImage"] == "corvus-test-node-base:latest"
     assert "size" not in build["target"]
-    key, sudoers, account = build["provisioners"]
-    assert key["file"]["from"].endswith("/corvus-test-key.pub")
-    assert (directory / sudoers["file"]["from"]).is_file()
-    shell = directory / account["shell"]["script"]
-    subprocess.run(["sh", "-n", shell], check=True)
-    content = shell.read_text()
+    key, account = build["provisioners"]
+    assert key["file"]["from"] == "../../integration_tests/keys/corvus-test-key.pub"
+    content = account["shell"]["inline"]
+    subprocess.run(["sh", "-n"], input=content, text=True, check=True)
+    assert "corvus ALL=(ALL) NOPASSWD: ALL" in content
     assert "useradd" in content
     assert "authorized_keys" in content
     for command in ("emerge", "python3", "systemctl", "mkfs", "grub-install"):
         assert command not in content
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        "corvus-test-node-base",
+        "glibc-systemd-builder",
+        "glibc-systemd-headless",
+        "glibc-systemd-headless-cloudinit",
+        "musl-openrc-builder",
+        "musl-openrc-headless",
+        "musl-openrc-headless-cloudinit",
+        "musl-openrc-minimal",
+    ],
+)
+def test_make_selects_one_gentoo_import(image: str) -> None:
+    directory = DIRECTORY / "gentoo"
+    recipe = yaml.safe_load((directory / f"{image}.yml").read_text())
+    result = subprocess.run(
+        ["make", "-n", "publish", f"IMAGE={image}"],
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    (disk,) = recipe["pipeline"][0]["apply"]["disks"]
+    assert f"{disk['import']}.sha256" in result.stdout
+    assert f"build {image}.yml" in result.stdout
+    assert '--var sha256="$sha"' in result.stdout

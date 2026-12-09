@@ -177,9 +177,9 @@ consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
 
 | Image | Directory | Artifact and use |
 | --- | --- | --- |
-| `corvus-test-node-base` | `yaml/gentoo/imports/` | Shared Gentoo node image imported from gentoo-rescue with SHA-256 verification. |
-| `corvus-test-node` | `yaml/gentoo/` | `corvus-test-node`, the Gentoo outer node used by every topology. Imports the glibc builder and shared node base. |
-| `corvus-test-vm` | `yaml/gentoo/` (`IMAGE=corvus-test-vm`) | `BaseImages/Gentoo/<id>-corvus-test-vm.qcow2`, the inner musl/OpenRC VM used by Linux lifecycle, storage, network, and virtiofs tests. Imports the musl/OpenRC builder and minimal base. |
+| `corvus-test-node-base` | `yaml/gentoo/` | Shared Gentoo node image imported from gentoo-rescue with SHA-256 verification. |
+| `corvus-test-node` | `yaml/corvus-test-node/` | `corvus-test-node`, the Gentoo outer node used by every topology. Imports the glibc builder and shared node base. |
+| `corvus-test-vm` | `yaml/corvus-test-vm/` (`IMAGE=corvus-test-vm`) | `BaseImages/Gentoo/<id>-corvus-test-vm.qcow2`, the inner musl/OpenRC VM used by Linux lifecycle, storage, network, and virtiofs tests. Imports the musl/OpenRC builder and minimal base. |
 | `freebsd` | `yaml/freebsd/` | FreeBSD 15.1 NoCloud source and `freebsd15` template. |
 | `freebsd-headless` | `yaml/freebsd/` | [Serial-console FreeBSD with preinstalled QGA](../yaml/freebsd/README.md); prepares `freebsd` first. |
 | `multi-os` | `yaml/multi-os/` | Debian 12, Ubuntu 26.04, AlmaLinux 10, and Alpine 3.21 base disks used by cloud-init tests and as the Alpine recipe-build fixture’s bake host. |
@@ -200,7 +200,7 @@ consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
 | `ubuntu-nginx` | `yaml/ubuntu-nginx/` | `ubuntu26-nginx`, an example Ubuntu 26.04 nginx derivative built from the multi-OS Ubuntu base. |
 | `monitor` | `yaml/corvus-monitor/` | `corvus-monitor`, a Debian 12 Prometheus and Grafana image. Set `CORVUS_WEB_TARGET=host:port` when building to bake a Corvus metrics endpoint into its dashboard configuration. |
 
-The [test-node recipe](../yaml/gentoo/corvus-test-node/corvus-test-node.yml)
+The [test-node recipe](../yaml/corvus-test-node/corvus-test-node.yml)
 adds the `corvus` account, passwordless sudo for the integration harness, and
 its local SSH public key to an offline overlay of `corvus-test-node-base`.
 Build it with `make image IMAGE=corvus-test-node`. The runtime template and

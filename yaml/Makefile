@@ -2,10 +2,8 @@
 # directory owns its inputs and build logic; this file only selects it.
 IMAGE ?=
 
-IMAGE_DIR_corvus-test-node := gentoo
-IMAGE_ARGS_corvus-test-node := IMAGE=corvus-test-node
-IMAGE_DIR_corvus-test-vm := gentoo
-IMAGE_ARGS_corvus-test-vm := IMAGE=corvus-test-vm
+IMAGE_DIR_corvus-test-node := corvus-test-node
+IMAGE_DIR_corvus-test-vm := corvus-test-vm
 IMAGE_DIR_multi-os := multi-os
 IMAGE_DIR_freebsd := freebsd
 IMAGE_DIR_freebsd-headless := freebsd

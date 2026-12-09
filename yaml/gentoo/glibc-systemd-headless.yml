@@ -1,12 +1,12 @@
-# yaml-language-server: $schema=../../../schema/json/build.schema.json
+# yaml-language-server: $schema=../../schema/json/build.schema.json
 vars:
   image_if_exists: update
   sha256: null
 pipeline:
 - apply:
     disks:
-    - name: gentoo-musl-openrc-headless
-      import: https://gentoo-rescue.v7k.me/gentoo-musl-openrc-headless/latest/gentoo-musl-openrc-headless.qcow2
+    - name: gentoo-glibc-systemd-headless
+      import: https://gentoo-rescue.v7k.me/gentoo-glibc-systemd-headless/latest/gentoo-glibc-systemd-headless.qcow2
       format: qcow2
       path: BaseImages/Gentoo/
       ifExists: '{{ image_if_exists }}'
@@ -14,34 +14,36 @@ pipeline:
         algorithm: sha256
         value: '{{ sha256 }}'
     templates:
-    - name: gentoo-musl-openrc-headless
-      description: Gentoo musl/OpenRC
-      cpuCount: 1
-      ram: 512M
+    - name: gentoo-glibc-systemd-headless
+      cpuCount: 8
+      ram: 16G
       cloudInit: false
       guestAgent: true
       headless: true
+      description: Gentoo headless (no cloud-init)
       drives:
-      - diskImage: gentoo-musl-openrc-headless
+      - diskImage: gentoo-glibc-systemd-headless
         interface: virtio
         strategy: overlay
-        discard: true
         cacheType: writeback
+        discard: true
+        size: 20G
       networkInterfaces:
       - network: corvus
-    - name: gentoo-musl-openrc-headless-uefi
-      description: Gentoo musl/OpenRC
-      cpuCount: 1
-      ram: 512M
+    - name: gentoo-glibc-systemd-headless-uefi
+      cpuCount: 8
+      ram: 16G
       cloudInit: false
       guestAgent: true
       headless: true
+      description: Gentoo headless UEFI (no cloud-init)
       drives:
-      - diskImage: gentoo-musl-openrc-headless
+      - diskImage: gentoo-glibc-systemd-headless
         interface: virtio
         strategy: overlay
-        discard: true
         cacheType: writeback
+        discard: true
+        size: 20G
       - diskImage: ovmf-code
         interface: pflash
         readOnly: true

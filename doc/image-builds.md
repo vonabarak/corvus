@@ -325,7 +325,7 @@ publishes a fresh version.
 
 Combine disk-level `ifExists: update` and a verified import checksum with build
 `target.ifExists: update`. The dedicated
-[`glibc-systemd-headless.yml`](../yaml/gentoo/imports/glibc-systemd-headless.yml)
+[`glibc-systemd-headless.yml`](../yaml/gentoo/glibc-systemd-headless.yml)
 apply config imports the verified base disk. The Corvus development and
 test-node recipes consume the registered disk. Make runs these in separate
 CLI invocations and forwards the selected policy.
@@ -891,11 +891,11 @@ once before building):
 
 Offline-overlay builds:
 
-- [yaml/gentoo/corvus-test-node/corvus-test-node.yml](../yaml/gentoo/corvus-test-node/corvus-test-node.yml) —
+- [yaml/corvus-test-node/corvus-test-node.yml](../yaml/corvus-test-node/corvus-test-node.yml) —
   a Gentoo integration node built as an offline overlay of the imported shared
   base. The overlay creates the integration account and installs the local SSH key.
 
-- [yaml/gentoo/corvus-test-vm/corvus-test-vm.yml](../yaml/gentoo/corvus-test-vm/corvus-test-vm.yml) —
+- [yaml/corvus-test-vm/corvus-test-vm.yml](../yaml/corvus-test-vm/corvus-test-vm.yml) —
   the Gentoo musl/OpenRC integration guest (BIOS+UEFI, SSH over TCP/VSOCK,
   QGA), built by the native musl builder as an offline overlay of
   `gentoo-musl-openrc-minimal`.

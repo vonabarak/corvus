@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../../schema/json/build.schema.json
+# yaml-language-server: $schema=../../schema/json/build.schema.json
 # Prepare dependencies and the harness key through this directory's Makefile.
 vars:
   image_if_exists: update
@@ -43,7 +43,7 @@ pipeline:
       compact: true
     provisioners:
     - file:
-        from: ../../../integration_tests/keys/corvus-test-key.pub
+        from: ../../integration_tests/keys/corvus-test-key.pub
         to: /tmp/corvus-test-key.pub
         mode: '0644'
     - shell:

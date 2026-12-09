@@ -33,7 +33,6 @@ DISK_NAME = "corvus-test-node"
 DEFAULT_YAML = (
     Path(__file__).resolve().parents[2]
     / "yaml"
-    / "gentoo"
     / "corvus-test-node"
     / "corvus-test-node.yml"
 )

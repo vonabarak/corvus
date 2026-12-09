@@ -1,12 +1,12 @@
-# yaml-language-server: $schema=../../../schema/json/build.schema.json
+# yaml-language-server: $schema=../../schema/json/build.schema.json
 vars:
   image_if_exists: update
   sha256: null
 pipeline:
 - apply:
     disks:
-    - name: gentoo-glibc-systemd-builder
-      import: https://gentoo-rescue.v7k.me/gentoo-glibc-systemd-builder/latest/gentoo-glibc-systemd-builder.qcow2
+    - name: corvus-test-node-base
+      import: https://gentoo-rescue.v7k.me/corvus-test-node-base/latest/corvus-test-node-base.qcow2
       format: qcow2
       path: BaseImages/Gentoo/
       ifExists: '{{ image_if_exists }}'
