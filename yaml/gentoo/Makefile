@@ -21,7 +21,13 @@ publish:
 	@sha=$$("$(CURL)" --fail --silent --show-error --max-time 30 "https://gentoo-rescue.v7k.me/$(DISKS)/latest/$(DISKS).qcow2.sha256" \
 	  | awk -v file="$(DISKS).qcow2" 'NF == 2 && length($$1) == 64 && $$1 !~ /[^[:xdigit:]]/ && $$2 == file { print $$1 }'); \
 	[[ "$$sha" =~ ^[[:xdigit:]]{64}$$ ]] || { echo "Invalid checksum for $(DISKS)" >&2; exit 1; }; \
-	"$(CRV)" build $(IMAGE).yml --var image_if_exists=$(IMAGE_POLICY) --var sha256="$$sha" --wait
+	"$(CRV)" build $(IMAGE).yml --var image_if_exists=$(IMAGE_POLICY) --var sha256="$$sha" --wait; \
+	disk=$$("$(CRV)" -o json disk show "$(DISKS):latest"); \
+	id=$$(jq -er '.id | numbers' <<< "$$disk"); \
+	backing=$$(jq -r '.backing_image | type' <<< "$$disk"); \
+	if [[ "$$backing" != null ]]; then \
+	  "$(CRV)" disk rebase "$$id"; \
+	fi
 
 PYTHON ?= $(if $(wildcard ../../.venv/bin/python),$(abspath ../../.venv/bin/python),python3)
 .PHONY: test
