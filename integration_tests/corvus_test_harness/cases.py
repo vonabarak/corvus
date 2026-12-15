@@ -29,9 +29,9 @@ from __future__ import annotations
 
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
@@ -61,7 +61,10 @@ class _ClassState:
     # skip messages so the developer doesn't have to dig through
     # stderr to find what actually broke.
     setup_error: str | None = None
-    base_images_cache: _base_images.RegisteredImages | None = None
+    base_images_cache: dict[str, _base_images.RegisteredImage] = field(
+        default_factory=dict
+    )
+    mounted_image_nodes: set[str] = field(default_factory=set)
     # Scratch directory on the test node, created by the class
     # fixture.  Test classes that need a writable temp dir on the
     # node (e.g. corvus-admin deploy tests) set this; it is cleaned
@@ -101,6 +104,7 @@ class IntegrationTestCase:
     # non-empty tuple — `IntegrationTestCase` itself isn't a runnable
     # test class.
     NODES: tuple[str, ...] = ()
+    base_images: ClassVar[list[str]] = ["corvus-test-vm:latest"]
 
     # ---- TLS topology hooks ------------------------------------------------
     #
@@ -151,6 +155,10 @@ class IntegrationTestCase:
             f"{cls.__name__} must set NODES to a non-empty tuple of short node names (or inherit from SingleNodeCase / TwoNodesCase / ThreeNodesCase)."
         )
         state = state_for(cls)
+        images = [
+            _base_images.resolve_test_image(crv, selector)
+            for selector in dict.fromkeys(cls.base_images)
+        ]
         topology: Topology | None = None
         try:
             topology = Topology(
@@ -222,6 +230,17 @@ class IntegrationTestCase:
             return
 
         try:
+            if images:
+                first = topology.nodes[0]
+                _base_images.ensure_mounted(crv, first.name)
+                state.mounted_image_nodes.add(first.name)
+                client = first.client()
+                for image in images:
+                    state.base_images_cache[image.selector] = (
+                        _base_images.register_image(
+                            client, image, node=first.short_name
+                        )
+                    )
             yield
         finally:
             t = state.topology
@@ -239,7 +258,8 @@ class IntegrationTestCase:
                     )
                     sys.stderr.flush()
             # Drop the cached registration map so a fresh run starts clean.
-            state.base_images_cache = None
+            state.base_images_cache.clear()
+            state.mounted_image_nodes.clear()
             # Leave `first_failure` set: a subsequent re-collection of
             # the same class (rare; usually pytest creates a new class
             # object per session) would otherwise lose the failure
@@ -296,52 +316,30 @@ class IntegrationTestCase:
 
     # ---- Convenience helpers -----------------------------------------------
 
-    def register_base_images(self) -> dict[str, str]:
-        """Register the host's pre-baked images with the FIRST node's
-        inner daemon. Cached per-class — subsequent calls return the
-        same dict without re-registering.
+    def _mount_base_images(self, node: TestNode) -> None:
+        mounted = state_for(type(self)).mounted_image_nodes
+        if node.name not in mounted:
+            _base_images.ensure_mounted(self.topology.crv, node.name)
+            mounted.add(node.name)
 
-        Use :meth:`stage_base_images_on` to add another placement from
-        the same pinned catalogue.
-        """
-        state = state_for(type(self))
-        if state.base_images_cache is not None:
-            return state.base_images_cache.names
-        first = self.nodes[0]
-        state.base_images_cache = _base_images.register_all(
-            first.client(), self.topology.crv, first.name
-        )
-        return state.base_images_cache.names
+    def registered_base_image(self, selector: str) -> _base_images.RegisteredImage:
+        """Return the pinned registration from class setup."""
+        cache = state_for(type(self)).base_images_cache
+        try:
+            return cache[selector]
+        except KeyError:
+            raise ValueError(
+                f"{type(self).__qualname__} must declare {selector!r} in base_images"
+            ) from None
 
-    def stage_base_images_on(self, node_index: int) -> None:
-        """Add a `DiskImageNode` placement on `self.nodes[node_index]`
-        for every base image already registered via
-        :meth:`register_base_images`. Idempotent. No bytes move — both
-        nodes mount the same BaseImagesRO virtiofs share, so the daemon
-        just records the new placement.
-
-        Call after :meth:`register_base_images`. Useful in two-node
-        migration tests that want to skip the first-test backing-image
-        transfer cost: with both nodes carrying a placement for the
-        Gentoo base, ``vm.migrate``'s PreCheck appends zero chain-ops
-        to the migration plan.
-        """
-        self.register_base_images()
-        registered = state_for(type(self)).base_images_cache
-        assert registered is not None
-        target = self.nodes[node_index]
-        # Inner daemon talks to nodes by short_name (see the per-class
-        # ``_register_beta`` fixture pattern that registers the second
-        # node under its short name). Host-side ``crv`` addresses VMs
-        # by their full prefixed ``name`` though, so the virtiofs
-        # mount step needs the outer name.
-        _base_images.stage_on_node(
-            self.nodes[0].client(),
-            self.topology.crv,
-            inner_node_name=target.short_name,
-            outer_vm_name=target.name,
-            registered=registered,
-        )
+    def stage_base_images_on(self, node_index: int, *selectors: str) -> None:
+        for selector in selectors:
+            registered = self.registered_base_image(selector)
+            target = self.nodes[node_index]
+            self._mount_base_images(target)
+            _base_images.stage_on_node(
+                self.nodes[0].client(), target.short_name, registered
+            )
 
     def install_node_client_certs(self, *, node_index: int = 0) -> None:
         """Push the host-side client cert trio into the ``corvus``

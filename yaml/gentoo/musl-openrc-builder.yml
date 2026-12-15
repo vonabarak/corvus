@@ -5,7 +5,7 @@ vars:
 pipeline:
 - apply:
     disks:
-    - name: gentoo-musl-openrc-builder
+    - name: gentoo-musl-openrc-builder:stable
       import: https://gentoo-rescue.v7k.me/gentoo-musl-openrc-builder/latest/gentoo-musl-openrc-builder.qcow2
       format: qcow2
       path: BaseImages/Gentoo/

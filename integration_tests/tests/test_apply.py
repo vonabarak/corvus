@@ -25,6 +25,7 @@ from __future__ import annotations
 import secrets
 import textwrap
 import time
+from typing import ClassVar
 
 import pytest
 from corvus_client._sync.vm import SyncVm
@@ -57,6 +58,11 @@ _TEST_PUB_KEY_BLOB = (
 
 
 class TestApply(SingleNodeCase):
+    base_images: ClassVar[list[str]] = [
+        "corvus-test-vm:latest",
+        "gentoo-glibc-systemd-headless-cloudinit:stable",
+    ]
+
     def test_two_vms_managed_network_can_ping(self) -> None:
         """Two VMs on a managed network can ping each other.
 
@@ -66,8 +72,7 @@ class TestApply(SingleNodeCase):
         bidirectionally.
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         net_name = f"corvus-it-apply-net-{token}"
         vm1_name = f"corvus-it-apply-vm1-{token}"
         vm2_name = f"corvus-it-apply-vm2-{token}"
@@ -164,7 +169,6 @@ class TestApply(SingleNodeCase):
         apply-managed VMs).
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
         # gentoo-glibc-systemd-headless-cloudinit ships both cloud-init AND
         # QGA. The plain gentoo-glibc-systemd-headless variant strips
         # cloud-init out (it's the bake host for non-cloud-init
@@ -172,7 +176,7 @@ class TestApply(SingleNodeCase):
         # silently no-op there. The Alpine cloud image has
         # cloud-init but no QGA → daemon `vm.start(wait=True)`
         # hangs.
-        base_disk = images["gentoo-glibc-systemd-headless-cloudinit"]
+        base_disk = "gentoo-glibc-systemd-headless-cloudinit:stable"
         key_name = f"corvus-it-apply-key-{token}"
         vm_name = f"corvus-it-apply-vm-{token}"
         root_name = f"corvus-it-apply-root-{token}"
@@ -242,10 +246,9 @@ class TestApply(SingleNodeCase):
         referenced key to land in deployer's authorized_keys.
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
         # gentoo-glibc-systemd-headless-cloudinit — see
         # test_deploys_ssh_key_via_cloud_init for the variant rationale.
-        base_disk = images["gentoo-glibc-systemd-headless-cloudinit"]
+        base_disk = "gentoo-glibc-systemd-headless-cloudinit:stable"
         key_name = f"corvus-it-apply-key-{token}"
         vm_name = f"corvus-it-apply-vm-{token}"
         root_name = f"corvus-it-apply-root-{token}"
@@ -336,8 +339,7 @@ class TestApply(SingleNodeCase):
         re-creating.
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         root_name = f"corvus-it-apply-root-{token}"
         net_name = f"corvus-it-apply-net-{token}"
         vm_name = f"corvus-it-apply-vm-{token}"
@@ -623,11 +625,6 @@ class TestApply(SingleNodeCase):
             generator.
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        # `register_base_images` lands a few well-known disks already;
-        # use one of those for a register-only apply (no qemu-img).
-        existing_disk_name = images["corvus-test-vm"]
-        del existing_disk_name  # only the SSH key is created here
         key_name = f"corvus-it-stream-key-{token}"
         yaml_body = textwrap.dedent(
             f"\n"

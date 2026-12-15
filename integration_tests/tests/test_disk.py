@@ -13,38 +13,16 @@ import secrets
 import shlex
 import time
 from pathlib import Path
-from typing import cast
-from unittest.mock import Mock
 
 import pytest
-from corvus_client import Client, ServerError, VmMustBeStopped, VmNotFound
-from corvus_client._entityref import disk_entity_ref
+from corvus_client import ServerError, VmMustBeStopped, VmNotFound
 from corvus_test_harness import SingleNodeCase, Vm, VmSsh
-from corvus_test_harness.base_images import (
-    GUEST_BASE_IMAGES_PATH,
-    RegisteredImages,
-    discover,
-    stage_on_node,
-)
-from corvus_test_harness.outer import Crv, JsonObject
 from corvus_test_harness.vm import _DriveOptions
 
 
 def _uniq(stem: str) -> str:
     """6-hex-char suffix to keep concurrent runs / leak hunts trivial."""
     return f"{stem}-{secrets.token_hex(3)}"
-
-
-def _catalogue_image(
-    name: str, path: Path, version: int = 123, *, latest: bool = True
-) -> JsonObject:
-    return {
-        "id": version,
-        "name": name,
-        "format": "qcow2",
-        "tags": ["latest"] if latest else [],
-        "placements": [{"file_path": str(path)}],
-    }
 
 
 class TestDisk(SingleNodeCase):
@@ -61,122 +39,6 @@ class TestDisk(SingleNodeCase):
             self.client.disks.get(name).delete()
         except Exception:
             pass
-
-    @pytest.mark.parametrize(
-        "filename",
-        ["123-corvus-test-vm.qcow2", "corvus-test-vm.qcow2"],
-    )
-    def test_discover_keeps_logical_names_and_original_paths(
-        self, tmp_path: Path, filename: str
-    ) -> None:
-        directory = tmp_path / "Gentoo"
-        directory.mkdir()
-        # The upstream family name collides with the directory alias.
-        upstream = directory / "1-gentoo:23.0.qcow2"
-        upstream.touch()
-        baked = directory / filename
-        baked.touch()
-
-        images = discover(
-            [
-                _catalogue_image("gentoo", upstream, 1),
-                _catalogue_image("corvus-test-vm", baked),
-            ],
-            tmp_path,
-        )
-
-        assert set(images) == {"corvus-test-vm", "gentoo"}
-        assert images["gentoo"].name == "gentoo"
-        assert images["gentoo"].host_path == upstream
-        assert images["gentoo"].outer_id == 1
-        image = images["corvus-test-vm"]
-        assert disk_entity_ref(image.name).name == "corvus-test-vm"
-        assert image.host_path == baked
-        assert image.guest_path == GUEST_BASE_IMAGES_PATH / "Gentoo" / filename
-
-    def test_discover_preserves_numbers_within_image_names(
-        self, tmp_path: Path
-    ) -> None:
-        directory = tmp_path / "AlmaLinux"
-        directory.mkdir()
-        (directory / "456-almalinux-10-base.raw").touch()
-
-        images = discover(
-            [
-                _catalogue_image(
-                    "almalinux-10-base", directory / "456-almalinux-10-base.raw", 456
-                )
-            ],
-            tmp_path,
-        )
-
-        assert images["almalinux"].name == "almalinux-10-base"
-
-    def test_discover_selects_tag_instead_of_filename_or_id(
-        self, tmp_path: Path
-    ) -> None:
-        old = tmp_path / "999-image.qcow2"
-        selected = tmp_path / "1-image.qcow2"
-        old.touch()
-        selected.touch()
-        (tmp_path / "1000-unregistered.qcow2").touch()
-        images = discover(
-            [
-                _catalogue_image("image", old, 999, latest=False),
-                _catalogue_image("image", selected, 1),
-            ],
-            tmp_path,
-        )
-        assert set(images) == {"image"}
-        assert images["image"].outer_id == 1
-        assert images["image"].host_path == selected
-
-    def test_discover_excludes_missing_latest_without_fallback(
-        self, tmp_path: Path
-    ) -> None:
-        old = tmp_path / "old-image.qcow2"
-        old.touch()
-        images = discover(
-            [
-                _catalogue_image("image", tmp_path / "1-image.qcow2"),
-                _catalogue_image("image", old, 2, latest=False),
-            ],
-            tmp_path,
-        )
-        assert images == {}
-
-    def test_discover_rejects_ambiguous_local_placements(self, tmp_path: Path) -> None:
-        first = tmp_path / "1-image.qcow2"
-        second = tmp_path / "other.qcow2"
-        first.touch()
-        second.touch()
-        entry = _catalogue_image("image", first)
-        entry["placements"] = [{"file_path": str(first)}, {"file_path": str(second)}]
-        with pytest.raises(ValueError, match="Ambiguous local placements"):
-            discover([entry], tmp_path)
-
-    def test_stage_uses_pinned_catalogue_and_inner_id(self, tmp_path: Path) -> None:
-        backing = tmp_path / "1-image.qcow2"
-        backing.touch()
-        images = discover([_catalogue_image("image", backing, 1)], tmp_path)
-        registered = RegisteredImages(images=images, disk_ids={"image": 77})
-        client = Mock(spec=Client)
-        client.disks = Mock()
-        crv = Mock(spec=Crv)
-        crv.vm_exec.return_value = {"exitcode": 0}
-        client.disks.get.return_value.show.return_value.placements = []
-        stage_on_node(
-            cast(Client, client),
-            cast(Crv, crv),
-            inner_node_name="beta",
-            outer_vm_name="outer-beta",
-            registered=registered,
-        )
-        client.disks.get.assert_called_once_with(77)
-        client.disks.get.return_value.register_placement.assert_called_once_with(
-            str(images["image"].guest_path), node="beta"
-        )
-        crv.disk_list.assert_not_called()
 
     # ---- create / show / delete --------------------------------------------
 

@@ -36,6 +36,7 @@ class CrvError(RuntimeError):
       returncode:  the exit status.
       kind:        the daemon's error kind if the JSON envelope had one
                    (e.g. "vm_not_found", "connection_error"); else None.
+      code:        the structured daemon error code, when available.
       message:     the daemon's error message; falls back to stderr.
       stdout:      raw stdout from the failing invocation.
       stderr:      raw stderr from the failing invocation.
@@ -53,6 +54,7 @@ class CrvError(RuntimeError):
         self.stdout = stdout
         self.stderr = stderr
         self.kind: str | None = None
+        self.code: str | None = None
         self.message: str | None = None
         # Try to parse a JSON error envelope from stdout (crv -o json
         # writes the envelope there even on error).
@@ -62,6 +64,8 @@ class CrvError(RuntimeError):
             envelope = None
         if isinstance(envelope, dict) and envelope.get("status") == "error":
             kind = envelope.get("error") or envelope.get("kind")
+            code = envelope.get("code")
+            self.code = code if isinstance(code, str) else None
             message = envelope.get("message")
             self.kind = kind if isinstance(kind, str) else None
             self.message = message if isinstance(message, str) else None

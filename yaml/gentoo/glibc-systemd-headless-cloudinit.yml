@@ -5,7 +5,7 @@ vars:
 pipeline:
 - apply:
     disks:
-    - name: gentoo-glibc-systemd-headless-cloudinit
+    - name: gentoo-glibc-systemd-headless-cloudinit:stable
       import: https://gentoo-rescue.v7k.me/gentoo-glibc-systemd-headless-cloudinit/latest/gentoo-glibc-systemd-headless-cloudinit.qcow2
       format: qcow2
       path: BaseImages/Gentoo/
@@ -22,7 +22,7 @@ pipeline:
       headless: true
       description: Gentoo headless (with cloud-init)
       drives:
-      - diskImage: gentoo-glibc-systemd-headless-cloudinit
+      - diskImage: gentoo-glibc-systemd-headless-cloudinit:stable
         interface: virtio
         strategy: overlay
         cacheType: writeback
@@ -46,7 +46,7 @@ pipeline:
       headless: true
       description: Gentoo headless UEFI (with cloud-init)
       drives:
-      - diskImage: gentoo-glibc-systemd-headless-cloudinit
+      - diskImage: gentoo-glibc-systemd-headless-cloudinit:stable
         interface: virtio
         strategy: overlay
         cacheType: writeback

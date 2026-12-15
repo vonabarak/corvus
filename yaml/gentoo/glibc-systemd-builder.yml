@@ -5,7 +5,7 @@ vars:
 pipeline:
 - apply:
     disks:
-    - name: gentoo-glibc-systemd-builder
+    - name: gentoo-glibc-systemd-builder:stable
       import: https://gentoo-rescue.v7k.me/gentoo-glibc-systemd-builder/latest/gentoo-glibc-systemd-builder.qcow2
       format: qcow2
       path: BaseImages/Gentoo/

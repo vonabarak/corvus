@@ -344,13 +344,8 @@ class TestVxlanOverlay(ResourceCleanup, OneDaemonTwoNodesCase):
             nw.attach_node(self.beta_name)
             nw.start()
 
-            images = self.register_base_images()
-            base_disk = images.get("corvus-test-vm")
-            if base_disk is None:
-                pytest.skip(
-                    "corvus-test-vm image is unavailable; run `make image IMAGE=corvus-test-vm`"
-                )
-            self.stage_base_images_on(node_index=1)
+            base_disk = "corvus-test-vm:latest"
+            self.stage_base_images_on(1, "corvus-test-vm:latest")
 
             self.client_alpha.disks.create_overlay(
                 alpha_overlay, base_disk, ephemeral=True

@@ -13,9 +13,7 @@ The ISO is produced out-of-band by
 `yaml/corvus-test-installer/build-synthetic-installer.sh` (invoked by
 `make image IMAGE=installer`) and lives under
 `~/VMs/BaseImages/SyntheticInstaller/<id>-corvus-test-installer-iso.raw`,
-so the harness's `register_base_images()` picks it up and
-registers it with the inner daemon without any per-test
-boilerplate.
+and the class fixture registers it with the inner daemon.
 
 What the assertions cover:
   * The full installer pipeline succeeds (apply + build).
@@ -36,12 +34,12 @@ import subprocess
 import tempfile
 import uuid
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from corvus_client.types import BuildPipelineEnd
-from corvus_test_harness import InstallerImageReady, SingleNodeCase
+from corvus_test_harness import SingleNodeCase
 from corvus_test_harness.host_binary import REPO_ROOT
-from corvus_test_harness.outer import Crv
 
 import yaml as yamlmod
 
@@ -52,32 +50,16 @@ _BUILD_YAML = REPO_ROOT / "yaml" / "corvus-test-installer" / "corvus-test-instal
 
 
 class TestBuildInstaller(SingleNodeCase):
-    @pytest.fixture(scope="class", autouse=True)
-    @classmethod
-    def _installer_image_present(cls, crv: Crv) -> None:
-        """Fail fast if the synthetic-installer ISO isn't registered.
-
-        Mirrors `image_ready` for `corvus-test-node`: the bake
-        lives in the Makefile (`make image IMAGE=installer`); the
-        harness only checks. Without this, the build's apply step
-        would fail later with a less actionable error.
-        """
-        InstallerImageReady.ensure(crv)
+    base_images: ClassVar[list[str]] = [
+        "corvus-test-vm:latest",
+        "corvus-test-installer-iso:latest",
+    ]
 
     def test_installer_strategy_roundtrip(self) -> None:
         """Synthetic installer bakes; marker survives the publish."""
         marker_uuid = uuid.uuid4().hex
         target_token = secrets.token_hex(4)
         artifact_name = f"corvus-it-installer-art-{target_token}"
-
-        # Make the synthetic-installer ISO visible to the inner
-        # daemon. `register_base_images` walks the host's
-        # ~/VMs/BaseImages tree (virtiofs-shared into the test-
-        # node) and registers every disk it finds, with a format
-        # hint derived from the file extension so the raw ISO is
-        # registered as raw (the daemon-side auto-detect
-        # mis-classifies it otherwise).
-        self.register_base_images()
 
         # Upload a per-run ISO answer medium, then patch the in-tree build YAML:
         #   * attach that uploaded medium to the synthetic installer,
@@ -108,6 +90,9 @@ class TestBuildInstaller(SingleNodeCase):
                 if isinstance(apply, dict):
                     for template in apply.get("templates", []):
                         if template.get("name") == "corvus-test-installer":
+                            template["drives"][1]["diskImage"] = (
+                                "corvus-test-installer-iso:latest"
+                            )
                             template["drives"][-1]["diskImage"] = marker_disk_name
                 build = step.get("build")
                 if isinstance(build, dict):
@@ -224,8 +209,7 @@ class TestBuildInstaller(SingleNodeCase):
         """Boot a probe VM with the artifact as a secondary disk
         and read the first few sectors via guest-exec.
         """
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         overlay_name = f"corvus-it-installer-verify-overlay-{token}"
         self.client.disks.create_overlay(overlay_name, base_disk, ephemeral=True)
         verify_vm = self.client.vms.create(

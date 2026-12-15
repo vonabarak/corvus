@@ -63,7 +63,7 @@ class TestBuildOfflineOverlay(SingleNodeCase):
     @pytest.mark.parametrize("strategy", ["from-scratch", "offline-overlay"])
     def test_target_discard_support(self, strategy: str) -> None:
         """Artifact disks expose discard and accept real filesystem TRIM."""
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix:
             template, helper, output = (
                 f"{prefix}-{suffix}" for suffix in ("helper", "bootstrap", "trim")
@@ -164,7 +164,7 @@ class TestBuildOfflineOverlay(SingleNodeCase):
     def test_firstboot_preserved_and_only_target_published(
         self, output_format: str, rebase: bool, compact: bool
     ) -> None:
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix:
             template, source, output = (
                 f"{prefix}-{suffix}" for suffix in ("helper", "source", "output")
@@ -406,7 +406,7 @@ class TestBuildOfflineOverlay(SingleNodeCase):
     ) -> None:
         from corvus_client.exceptions import DiskHasOverlays
 
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix:
             template = f"{prefix}-template"
 

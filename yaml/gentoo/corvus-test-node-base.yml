@@ -5,7 +5,7 @@ vars:
 pipeline:
 - apply:
     disks:
-    - name: corvus-test-node-base
+    - name: corvus-test-node-base:stable
       import: https://gentoo-rescue.v7k.me/corvus-test-node-base/latest/corvus-test-node-base.qcow2
       format: qcow2
       path: BaseImages/Gentoo/

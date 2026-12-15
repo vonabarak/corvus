@@ -1,4 +1,4 @@
-.PHONY: test unit-tests python-test integration-tests integration-tests-clean
+.PHONY: test unit-tests python-test integration-tests integration-tests-images integration-tests-clean
 
 # Worker count for `make integration-tests`. When unset, the recipe auto-detects
 # from host CPU + MemAvailable via integration_tests/scripts/detect_workers.py;
@@ -22,7 +22,7 @@ python-test: build venv
 # `stack path --local-install-root`/bin/ over virtiofs at
 # /opt/corvus/bin, so `make build` refreshes those binaries before the suite
 # starts. Install and run the outer daemon separately. Prepare missing
-# fixtures with `make image-ensure IMAGE=<name>` before running tests;
+# fixtures with `make integration-tests-images` before running tests;
 # the harness never starts image bakes. Requires nested-KVM on the host.
 #
 # No arguments: runs the whole suite in parallel, with the worker count
@@ -51,6 +51,9 @@ integration-tests: build venv
 	  PYTHONPATH=python:integration_tests .venv/bin/pytest integration_tests/tests -v -W always \
 	    $(if $(MATCH),-k "$(MATCH)",-n $$workers) \
 	    $(if $(filter 1,$(UPDATE_LOG_EXPECTATIONS)),--update-log-expectations)
+
+integration-tests-images: venv
+	PYTHONPATH=python:integration_tests .venv/bin/python -m corvus_test_harness.prepare_images
 
 # Sweep orphan integration-test VMs left behind by aborted test runs.
 # pycapnp 2.x sometimes triggers SIGABRT on inner-daemon disconnects,

@@ -1,77 +1,10 @@
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
-from corvus_client.exceptions import DiskNotFound
 from corvus_test_harness import base_images, devnode_images
 from corvus_test_harness.outer import Crv
 from corvus_test_harness.transport import VsockTcpRelay
-
-
-def image(path: str) -> base_images.BaseImage:
-    return base_images.BaseImage(
-        name="alpine",
-        host_path=Path("/host/alpine.qcow2"),
-        guest_path=Path(path),
-        format="qcow2",
-        outer_id=42,
-    )
-
-
-def disk(version: int, path: str) -> MagicMock:
-    result = MagicMock()
-    result.show.return_value = SimpleNamespace(
-        id=version, placements=[SimpleNamespace(file_path=path)]
-    )
-    return result
-
-
-@pytest.mark.parametrize(
-    "existing,update,expected",
-    [
-        (None, False, 2),
-        ("/new", False, 1),
-        ("/old", True, 2),
-    ],
-)
-def test_registration(
-    monkeypatch: pytest.MonkeyPatch, existing: str | None, update: bool, expected: int
-) -> None:
-    selected = image("/new")
-    monkeypatch.setattr(
-        base_images, "discover", lambda *a: {"alpine": selected, "alias": selected}
-    )
-    client, crv = MagicMock(), MagicMock()
-    crv.vm_exec.return_value = {"exitcode": 0}
-    if existing is None:
-        client.disks.get.side_effect = DiskNotFound("missing")
-    else:
-        client.disks.get.return_value = disk(1, existing)
-    client.disks.register.return_value = disk(2, "/new")
-    result = base_images.register_all(client, crv, "node", update_existing=update)
-    assert result.disk_ids == {"alpine": expected}
-    assert client.disks.register.call_count == (expected == 2)
-    client.disks.get.return_value.delete.assert_not_called()
-
-
-def test_strict_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(base_images, "discover", lambda *a: {"alpine": image("/new")})
-    client, crv = MagicMock(), MagicMock()
-    crv.vm_exec.return_value = {"exitcode": 0}
-    client.disks.get.return_value = disk(1, "/old")
-    with pytest.raises(ValueError, match="another file"):
-        base_images.register_all(client, crv, "node")
-    client.disks.register.assert_not_called()
-
-
-def test_mount_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(base_images, "discover", lambda *a: {"alpine": image("/new")})
-    client, crv = MagicMock(), MagicMock()
-    crv.vm_exec.return_value = {"exitcode": 1, "stderr": "mount failed"}
-    with pytest.raises(RuntimeError, match="mount failed"):
-        base_images.register_all(client, crv, "node")
-    client.disks.get.assert_not_called()
 
 
 @pytest.mark.parametrize("failure", [None, "certs", "connect", "register"])
@@ -120,12 +53,10 @@ def test_command_cleanup(
         return client
 
     monkeypatch.setattr(devnode_images, "open_client", connect)
-    register = MagicMock(
-        return_value=base_images.RegisteredImages(images={}, disk_ids={})
-    )
+    resolve = MagicMock(side_effect=base_images.ImageUnavailable("fixture unavailable"))
     if failure == "register":
-        register.side_effect = RuntimeError("registration failed")
-    monkeypatch.setattr(base_images, "register_all", register)
+        resolve.side_effect = RuntimeError("registration failed")
+    monkeypatch.setattr(base_images, "resolve_image", resolve)
     result = devnode_images.main([])
     assert result == (1 if failure else 0)
     assert all(path.exists() for path in paths)
@@ -134,13 +65,14 @@ def test_command_cleanup(
         relay.__exit__.assert_called_once()
     if failure not in ("certs", "connect"):
         client.close.assert_called_once()
-        register.assert_called_once_with(
-            client, crv, "corvus-dev-node", update_existing=True
-        )
+    if failure is None:
+        assert resolve.call_args_list == [
+            call(crv, selector) for selector in devnode_images.DEV_NODE_IMAGES
+        ]
     if failure == "certs":
         assert "dev-node-vm-setup" in capsys.readouterr().err
     if failure is None:
-        assert "No eligible" in capsys.readouterr().out
+        assert "fixture unavailable" in capsys.readouterr().out
 
 
 def test_stopped_vm(

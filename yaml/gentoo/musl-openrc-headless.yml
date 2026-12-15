@@ -5,7 +5,7 @@ vars:
 pipeline:
 - apply:
     disks:
-    - name: gentoo-musl-openrc-headless
+    - name: gentoo-musl-openrc-headless:stable
       import: https://gentoo-rescue.v7k.me/gentoo-musl-openrc-headless/latest/gentoo-musl-openrc-headless.qcow2
       format: qcow2
       path: BaseImages/Gentoo/
@@ -22,7 +22,7 @@ pipeline:
       guestAgent: true
       headless: true
       drives:
-      - diskImage: gentoo-musl-openrc-headless
+      - diskImage: gentoo-musl-openrc-headless:stable
         interface: virtio
         strategy: overlay
         discard: true
@@ -37,7 +37,7 @@ pipeline:
       guestAgent: true
       headless: true
       drives:
-      - diskImage: gentoo-musl-openrc-headless
+      - diskImage: gentoo-musl-openrc-headless:stable
         interface: virtio
         strategy: overlay
         discard: true

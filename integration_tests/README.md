@@ -88,20 +88,18 @@ The common test bases are:
 
 Pytest does not build images. It checks that required images are already
 registered with the outer daemon and fails fast with the relevant make target
-when one is missing. This avoids xdist workers racing each other on a cold
+when one is missing or depends on another image. This avoids xdist workers racing each other on a cold
 image bake.
 
-Build the required fixtures once:
+Prepare the required fixtures with:
 
 ```sh
-make image-ensure IMAGE=corvus-test-node
-make image-ensure IMAGE=corvus-test-vm     # Gentoo musl/OpenRC default guest
-make image-ensure IMAGE=multi-os
-make image-ensure IMAGE=freebsd
-make image-ensure IMAGE=windows
-make image-ensure IMAGE=installer
-make image-ensure IMAGE=almalinux-10-media
+make integration-tests-images
 ```
+
+This standalone target checks the exact tags, builds or downloads missing
+images, and rebuilds images with missing files or backing dependencies.
+Healthy images are kept. The test suite never runs the preparation target.
 
 The AlmaLinux installer test creates Kickstart media with `mkisofs` in a
 temporary directory on the test host and uploads it to the test node. It installs
@@ -116,11 +114,14 @@ local intermediates. The [image guide](../doc/test-images.md) describes each rec
 Images are registered with the outer daemon under `~/VMs/BaseImages`; generated
 filenames include the image ID. The test node mounts that directory read-only
 at `/home/corvus/VMs/BaseImagesRO`. Test-generated images are written to the
-node's `/home/corvus/VMs/BaseImages`. Each test class snapshots the outer catalogue's
-`latest` versions and stages those exact files on all its inner nodes. Publishing
-a replacement during a class does not change its selected backing files.
-Only files present under the test host's shared directory are eligible; remote-only
-or missing placements are ignored, without falling back to older image versions.
+node's `/home/corvus/VMs/BaseImages`. Each test class declares its required tagged fixtures in `base_images`.
+The default is `["corvus-test-vm:latest"]`. An override replaces that list.
+The class fixture validates and registers each selected version once, under
+the same name and tag. Missing files and overlays fail class setup. Multi-node
+tests can place a registered version on an additional node by selector.
+
+See the [per-test image inventory](disk-images.md) for selectors.
+
 
 ## Running Tests
 
@@ -541,7 +542,8 @@ scripts/ssh-it <node> mountpoint /home/corvus/VMs/BaseImagesRO
 - **Test-node recipe changed** (for example, a new host tool): run
   `make image-rebuild IMAGE=corvus-test-node`.
 - **Missing Gentoo/base image in a VM test**: run `make image-ensure IMAGE=corvus-test-vm`.
-- **Missing cloud-init distro image**: run `make image-ensure IMAGE=multi-os` (or `IMAGE=freebsd` for FreeBSD).
+- **Missing cloud-init distro image**: run `make image-ensure IMAGE=gentoo-glibc-systemd-headless-cloudinit
+make image-ensure IMAGE=multi-os` (or `IMAGE=freebsd` for FreeBSD).
 - **Missing Windows image**: run `make image-ensure IMAGE=windows`.
 - **Missing synthetic installer ISO**: run `make image-ensure IMAGE=installer`.
 - **Stale binary warning**: run `stack build` before trusting results.

@@ -176,7 +176,7 @@ class TestImageConcurrency(SingleNodeCase):
 
     @pytest.mark.parametrize("shared_source", [True, False])
     def test_two_builds_overlap(self, shared_source: bool) -> None:
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix:
             second = base
             if not shared_source:
@@ -208,7 +208,7 @@ class TestImageConcurrency(SingleNodeCase):
             self.client._rl.run(exercise())
 
     def test_build_upload_download_and_cleanup_overlap(self) -> None:
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix:
             source_name = f"{prefix}-source"
             source = self.client.disks.clone(base, source_name).show()
@@ -300,7 +300,7 @@ class TestImageConcurrency(SingleNodeCase):
                 )
 
     def test_conflicts_timeout_and_release_before_deadline(self) -> None:
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix, SqliteDatabase(self.node) as database:
             source = self.client.disks.clone(base, f"{prefix}-source").show()
             self._template(f"{prefix}-template", f"{prefix}-source")
@@ -380,7 +380,7 @@ class TestImageConcurrency(SingleNodeCase):
             self.client._rl.run(exercise())
 
     def test_reset_bake_vm_cancels_build_and_preserves_work(self) -> None:
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix:
             self._template(f"{prefix}-template", base)
 
@@ -434,7 +434,7 @@ class TestImageConcurrency(SingleNodeCase):
             self.client._rl.run(exercise())
 
     def test_cancelled_build_releases_waiting_publisher(self) -> None:
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix:
             self._template(f"{prefix}-template", base)
 

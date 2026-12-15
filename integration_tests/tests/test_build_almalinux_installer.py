@@ -13,13 +13,13 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from corvus_client._sync.vm import SyncVm
 from corvus_client.types import BuildPipelineEnd
 from corvus_test_harness import SingleNodeCase
 from corvus_test_harness.host_binary import REPO_ROOT
-from corvus_test_harness.outer import Crv
 
 import yaml
 
@@ -74,18 +74,10 @@ def _create_answer_media(directory: Path) -> Path:
 
 
 class TestBuildAlmaLinuxInstaller(SingleNodeCase):
-    @pytest.fixture(scope="class", autouse=True)
-    @classmethod
-    def _almalinux_media_present(cls, crv: Crv) -> None:
-        # Read-only precondition: pytest workers never publish shared fixtures.
-        names = [disk["name"] for disk in crv.disk_list()]
-        assert "almalinux-10-dvd-iso" in names, (
-            "Run `make image-ensure IMAGE=almalinux-10-media` before this test"
-        )
+    base_images: ClassVar[list[str]] = ["almalinux-10-dvd-iso:latest"]
 
     def test_unattended_desktop_installation(self) -> None:
-        images = self.register_base_images()
-        assert "almalinux-10-dvd-iso" in images
+        media = "almalinux-10-dvd-iso:latest"
         prefix = f"almalinux-it-{secrets.token_hex(4)}"
         network = self.client.networks.create(
             prefix, "192.168.184.0/24", dhcp=True, nat=False
@@ -103,7 +95,7 @@ class TestBuildAlmaLinuxInstaller(SingleNodeCase):
                 ("almalinux-10-desktop", "desktop"),
             )
         }
-        names["almalinux-10-dvd-iso"] = images["almalinux-10-dvd-iso"]
+        names["almalinux-10-dvd-iso"] = media
         names["corvus"] = prefix
 
         def isolate(value: object) -> object:

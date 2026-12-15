@@ -5,7 +5,7 @@ vars:
 pipeline:
 - apply:
     disks:
-    - name: gentoo-musl-openrc-headless-cloudinit
+    - name: gentoo-musl-openrc-headless-cloudinit:stable
       import: https://gentoo-rescue.v7k.me/gentoo-musl-openrc-headless-cloudinit/latest/gentoo-musl-openrc-headless-cloudinit.qcow2
       format: qcow2
       path: BaseImages/Gentoo/
@@ -24,7 +24,7 @@ pipeline:
       guestAgent: true
       headless: true
       drives:
-      - diskImage: gentoo-musl-openrc-headless-cloudinit
+      - diskImage: gentoo-musl-openrc-headless-cloudinit:stable
         interface: virtio
         strategy: overlay
         discard: true
@@ -47,7 +47,7 @@ pipeline:
       guestAgent: true
       headless: true
       drives:
-      - diskImage: gentoo-musl-openrc-headless-cloudinit
+      - diskImage: gentoo-musl-openrc-headless-cloudinit:stable
         interface: virtio
         strategy: overlay
         discard: true

@@ -14,7 +14,7 @@ pipeline:
       startupTimeoutSec: 1200
       description: Offline helper for configuring the Corvus test guest
       drives:
-      - diskImage: gentoo-musl-openrc-builder:latest
+      - diskImage: gentoo-musl-openrc-builder:stable
         interface: virtio
         strategy: overlay
         cacheType: writeback
@@ -35,7 +35,7 @@ pipeline:
     description: Gentoo integration-test guest
     template: corvus-test-vm-bake
     strategy: offline-overlay
-    sourceImage: gentoo-musl-openrc-minimal
+    sourceImage: gentoo-musl-openrc-minimal:stable
     target:
       ifExists: '{{ image_if_exists }}'
       format: qcow2

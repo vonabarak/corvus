@@ -5,7 +5,7 @@ vars:
 pipeline:
 - apply:
     disks:
-    - name: gentoo-musl-openrc-minimal
+    - name: gentoo-musl-openrc-minimal:stable
       import: https://gentoo-rescue.v7k.me/gentoo-musl-openrc-minimal/latest/gentoo-musl-openrc-minimal.qcow2
       format: qcow2
       path: BaseImages/Gentoo/

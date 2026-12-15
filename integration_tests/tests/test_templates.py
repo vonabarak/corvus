@@ -45,8 +45,7 @@ class TestTemplates(SingleNodeCase):
         `whoami` via guest_exec, clean stop, delete.
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         tpl_name = f"corvus-it-tpl-{token}"
         vm_name = f"corvus-it-tpl-vm-{token}"
         body = textwrap.dedent(
@@ -85,7 +84,7 @@ class TestTemplates(SingleNodeCase):
             assert details.guest_agent is True
             assert len(details.drives) == 1
             assert details.drives[0].disk_image is not None
-            assert details.drives[0].disk_image.name == base_disk
+            assert details.drives[0].disk_image.name == base_disk.split(":")[0]
             assert details.drives[0].clone_strategy == "overlay"
 
             ci = details.cloud_init_config
@@ -290,8 +289,7 @@ class TestTemplates(SingleNodeCase):
         would be 4× the wall-clock for the same wire coverage.
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         for strategy in ("clone", "overlay", "direct", "create"):
             tpl_name = f"corvus-it-strat-{strategy}-{token}"
             vm_name = f"corvus-it-strat-vm-{strategy}-{token}"
@@ -350,19 +348,21 @@ class TestTemplates(SingleNodeCase):
                     drive_disk = self.client.disks.get(disk_image.id)
                     dinfo = drive_disk.show()
                     if strategy == "direct":
-                        assert dinfo.name == base_disk, (
+                        assert dinfo.name == base_disk.split(":")[0], (
                             f"direct strategy should reuse base disk "
                             f"{base_disk!r}, got {dinfo.name!r}"
                         )
                     elif strategy == "overlay":
                         assert dinfo.backing_image is not None, dinfo
-                        assert dinfo.backing_image.name == base_disk, dinfo
+                        assert dinfo.backing_image.name == base_disk.split(":")[0], (
+                            dinfo
+                        )
                     elif strategy == "clone":
-                        assert dinfo.name != base_disk, dinfo
+                        assert dinfo.name != base_disk.split(":")[0], dinfo
                         # Clone is a flat copy: no backing pointer.
                         assert dinfo.backing_image is None, dinfo
                     elif strategy == "create":
-                        assert dinfo.name != base_disk, dinfo
+                        assert dinfo.name != base_disk.split(":")[0], dinfo
                         assert dinfo.backing_image is None, dinfo
                 finally:
                     try:
@@ -384,8 +384,7 @@ class TestTemplates(SingleNodeCase):
         booting would also exercise virtiofsd against a host path
         the harness doesn't necessarily have."""
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         tpl_name = f"corvus-it-tpl-sd-{token}"
         vm_name = f"corvus-it-tpl-sd-vm-{token}"
         host_path = f"/tmp/tpl-share-{token}"

@@ -111,7 +111,7 @@ templates:
           - systemctl enable --now qemu-guest-agent
     drives:
       - <<: *root
-        diskImage: debian-generic
+        diskImage: debian-generic:12
       - *ovmf_code
       - *ovmf_vars
 
@@ -126,7 +126,7 @@ templates:
           - systemctl enable --now qemu-guest-agent
     drives:
       - <<: *root
-        diskImage: ubuntu-server
+        diskImage: ubuntu-server:26.04
       - *ovmf_code
       - *ovmf_vars
 
@@ -141,7 +141,7 @@ templates:
           - systemctl enable --now qemu-guest-agent
     drives:
       - <<: *root
-        diskImage: almalinux
+        diskImage: almalinux:10
       - *ovmf_code
       - *ovmf_vars
 
@@ -161,7 +161,7 @@ templates:
         ssh_pwauth: true
     drives:
       - <<: *root
-        diskImage: freebsd
+        diskImage: freebsd:15
       - *ovmf_code
       - *ovmf_vars
 
@@ -177,7 +177,7 @@ templates:
           - rc-service qemu-guest-agent start
     drives:
       - <<: *root
-        diskImage: alpine
+        diskImage: alpine:3.21
 
   - name: corvus-test-vm
     <<: *defaults
@@ -185,26 +185,26 @@ templates:
     description: Gentoo musl/OpenRC integration-test VM with baked SSH key and VSOCK relay
     drives:
       - <<: *root
-        diskImage: corvus-test-vm
+        diskImage: corvus-test-vm:latest
 
   - name: corvus-test-node
     <<: *defaults
     description: Gentoo integration-test node; baked services need manual configuration
     drives:
       - <<: *root
-        diskImage: corvus-test-node
+        diskImage: corvus-test-node:latest
 
   - name: gentoo-glibc-systemd-headless
     <<: *defaults
     drives:
       - <<: *root
-        diskImage: gentoo-glibc-systemd-headless
+        diskImage: gentoo-glibc-systemd-headless:stable
 
   - name: gentoo-glibc-systemd-headless-cloudinit
     <<: *cloud
     drives:
       - <<: *root
-        diskImage: gentoo-glibc-systemd-headless-cloudinit
+        diskImage: gentoo-glibc-systemd-headless-cloudinit:stable
 
   - name: windows-server-2025-eval
     <<: *windows
@@ -216,7 +216,7 @@ templates:
         net user Administrator "corvus" /y
     drives:
       - <<: *root
-        diskImage: windows-server-2025-eval
+        diskImage: windows-server-2025-eval:latest
       - *ovmf_code
       - *ovmf_vars
 
@@ -228,7 +228,7 @@ templates:
         backend: spice
     drives:
       - <<: *root
-        diskImage: windows-11-pro-base
+        diskImage: windows-11-pro-base:latest
       - *ovmf_code_secboot
       - *ovmf_vars_secboot
 
@@ -240,7 +240,7 @@ templates:
         backend: spice
     drives:
       - <<: *root
-        diskImage: windows-11-desktop
+        diskImage: windows-11-desktop:latest
       - *ovmf_code_secboot
       - *ovmf_vars_secboot
 

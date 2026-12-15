@@ -203,7 +203,7 @@ class _MigrationCase(ResourceCleanup, OneDaemonTwoNodesCase):
         """Build a bootable VM on alpha by creating a qcow2 overlay
         on top of the standard `corvus-test-vm` base image (Gentoo
         + qemu-guest-agent + vsock-sshd, registered under the `corvus-test-vm`
-        key in ``base_images.discover``). Suitable for tests that
+        selector used by the harness). Suitable for tests that
         need the VM to actually boot, run QGA, and let
         ``vm.start(wait=True)`` return.
 
@@ -211,12 +211,7 @@ class _MigrationCase(ResourceCleanup, OneDaemonTwoNodesCase):
         job (``self._delete_vm(vm_name)`` +
         ``self._delete_disk(overlay_name)``).
         """
-        images = self.register_base_images()
-        base_disk = images.get("corvus-test-vm")
-        if base_disk is None:
-            pytest.skip(
-                "gentoo (corvus-test-vm) base image not registered — run `make image IMAGE=corvus-test-vm` to bake it on the host"
-            )
+        base_disk = "corvus-test-vm:latest"
         self.client_alpha.disks.create_overlay(
             overlay_name, base_disk, ephemeral=ephemeral_overlay
         )
@@ -419,7 +414,7 @@ class TestVmMigration(_MigrationCase):
             # Both nodes can read the shared base image directly. Register its
             # beta placement so migration only transfers the writable overlay
             # and TPM state, never writes beside the read-only fixture.
-            self.stage_base_images_on(node_index=1)
+            self.stage_base_images_on(1, "corvus-test-vm:latest")
             tid = vm.migrate(self.beta_name)
             self.wait_for_task(self.client_alpha, tid, timeout_sec=120.0)
             assert vm.show().node.name == self.beta_name
@@ -785,8 +780,7 @@ class TestVmMigrationBootableGuest(_MigrationCase):
         # runs class-scoped fixtures in dependency order, so by the
         # time this fires beta is already registered with the daemon.
         case = cls()
-        case.register_base_images()  # alpha placement
-        case.stage_base_images_on(node_index=1)  # beta placement
+        case.stage_base_images_on(1, "corvus-test-vm:latest")  # beta placement
         yield
 
     def test_migrate_minimal_vm_and_boot(self) -> None:

@@ -35,6 +35,7 @@ import subprocess
 import tempfile
 import textwrap
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from corvus_test_harness import SingleNodeCase, VmCloudInit
@@ -63,6 +64,15 @@ class TestCloudInit(SingleNodeCase):
     All methods share one inner daemon and create + delete their own
     VMs under unique names so the methods are mutually independent.
     """
+
+    base_images: ClassVar[list[str]] = [
+        "alpine:3.21",
+        "almalinux:10",
+        "ubuntu-server:26.04",
+        "debian-generic:12",
+        "freebsd:15",
+        "gentoo-glibc-systemd-headless-cloudinit:stable",
+    ]
 
     # ---- verification helpers ----------------------------------------------
 
@@ -131,35 +141,35 @@ class TestCloudInit(SingleNodeCase):
 
     def test_alpine(self) -> None:
         class _AlpineCI(_CIBase):
-            base_image_key = "alpine"
+            base_image_selector = "alpine:3.21"
 
         with _AlpineCI(self) as vm:
             self._verify_login_linux(vm)
 
     def test_almalinux(self) -> None:
         class _AlmaLinuxCI(_CIBase):
-            base_image_key = "almalinux"
+            base_image_selector = "almalinux:10"
 
         with _AlmaLinuxCI(self) as vm:
             self._verify_login_linux(vm)
 
     def test_ubuntu(self) -> None:
         class _UbuntuCI(_CIBase):
-            base_image_key = "ubuntu-server"
+            base_image_selector = "ubuntu-server:26.04"
 
         with _UbuntuCI(self) as vm:
             self._verify_login_linux(vm)
 
     def test_debian(self) -> None:
         class _DebianCI(_CIBase):
-            base_image_key = "debian-generic"
+            base_image_selector = "debian-generic:12"
 
         with _DebianCI(self) as vm:
             self._verify_login_linux(vm)
 
     def test_freebsd(self) -> None:
         class _FreeBsdCI(_CIBase):
-            base_image_key = "freebsd"
+            base_image_selector = "freebsd:15"
             # Under full parallel load, FreeBSD's first-boot nuageinit and
             # sshd startup can take longer than the matrix-wide five-minute
             # budget. Keep this scoped to the slowest guest.
@@ -174,7 +184,7 @@ class TestCloudInit(SingleNodeCase):
         # at apply time). Use the cloudinit variant so cloud-init's
         # key-injection module actually runs on first boot.
         class _GentooCI(_CIBase):
-            base_image_key = "gentoo-glibc-systemd-headless-cloudinit"
+            base_image_selector = "gentoo-glibc-systemd-headless-cloudinit:stable"
 
         with _GentooCI(self) as vm:
             self._verify_login_linux(vm)
@@ -188,7 +198,7 @@ class TestCloudInit(SingleNodeCase):
 
         class _GentooMulti(_CIBase):
             # cloudinit variant — see test_gentoo for the rationale.
-            base_image_key = "gentoo-glibc-systemd-headless-cloudinit"
+            base_image_selector = "gentoo-glibc-systemd-headless-cloudinit:stable"
 
         key2_dir = Path(tempfile.mkdtemp(prefix="corvus-ci-key2-"))
         key2_priv = key2_dir / "id_ed25519"
@@ -315,7 +325,7 @@ class TestCloudInit(SingleNodeCase):
         # the daemon's `inject_ssh_keys` path.
         class _CustomCI(_CIBase):
             # cloudinit variant — see test_gentoo for the rationale.
-            base_image_key = "gentoo-glibc-systemd-headless-cloudinit"
+            base_image_selector = "gentoo-glibc-systemd-headless-cloudinit:stable"
             ssh_user = "testadmin"
 
             def _cloud_init_config(_self) -> _CloudInitOptions:

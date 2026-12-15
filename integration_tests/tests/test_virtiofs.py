@@ -91,12 +91,7 @@ class TestVirtiofs(SingleNodeCase):
         (its `__enter__` would tear the VM down on the start
         failure and we'd lose the entity id we need for the task
         lookup)."""
-        images = self.register_base_images()
-        base = images.get("corvus-test-vm")
-        if base is None:
-            pytest.skip(
-                "gentoo (corvus-test-vm) base image not registered — run `make image IMAGE=corvus-test-vm` to bake it on the host"
-            )
+        base = "corvus-test-vm:latest"
         name = _uniq("virtiofs-missing")
         bad_path = f"/tmp/nonexistent-virtiofs-{secrets.token_hex(4)}"
         self.client.disks.create_overlay(name, base)

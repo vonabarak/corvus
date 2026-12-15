@@ -11,6 +11,21 @@ from .inner import open_client
 from .outer import Crv
 from .transport import VsockTcpRelay
 
+DEV_NODE_IMAGES = (
+    "debian-generic:12",
+    "ubuntu-server:26.04",
+    "almalinux:10",
+    "freebsd:15",
+    "alpine:3.21",
+    "corvus-test-vm:latest",
+    "corvus-test-node:latest",
+    "gentoo-glibc-systemd-headless:stable",
+    "gentoo-glibc-systemd-headless-cloudinit:stable",
+    "windows-server-2025-eval:latest",
+    "windows-11-pro-base:latest",
+    "windows-11-desktop:latest",
+)
+
 
 def register_images(vm: str) -> None:
     crv = Crv.autodetect()
@@ -22,12 +37,20 @@ def register_images(vm: str) -> None:
     with VsockTcpRelay.start(cid) as relay:
         client = open_client(relay, cert_dir=cert_dir, tls=True, ensure_self_node=False)
         try:
-            registered = base_images.register_all(client, crv, vm, update_existing=True)
-            if not registered.disk_ids:
-                print("No eligible latest images under ~/VMs/BaseImages.")
-            for name, disk_id in registered.disk_ids.items():
-                image = registered.images[name]
-                print(f"{name}: inner ID {disk_id}, backing {image.guest_path}")
+            mounted = False
+            for selector in DEV_NODE_IMAGES:
+                try:
+                    image = base_images.resolve_image(crv, selector)
+                except base_images.ImageUnavailable as error:
+                    print(error)
+                    continue
+                if not mounted:
+                    base_images.ensure_mounted(crv, vm)
+                    mounted = True
+                registered = base_images.register_image(client, image)
+                print(
+                    f"{selector}: inner ID {registered.disk_id}, backing {image.guest_path}"
+                )
         finally:
             client.close()
 

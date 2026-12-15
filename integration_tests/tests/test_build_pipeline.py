@@ -37,6 +37,7 @@ import subprocess
 import textwrap
 import time
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from corvus_client._async.build import preprocess_build_yaml, resolve_build_defaults
@@ -71,6 +72,8 @@ _BAKE_TEMPLATE = textwrap.dedent(
 
 
 class TestBuildPipeline(SingleNodeCase):
+    base_images: ClassVar[list[str]] = ["corvus-test-vm:latest", "debian-generic:12"]
+
     def test_build_variable_defaults(self, tmp_path: Path) -> None:
         source = tmp_path / "build.yml"
         source.write_text(
@@ -268,8 +271,7 @@ class TestBuildPipeline(SingleNodeCase):
           * a fresh VM booted from the artifact can `cat` the marker
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         tpl_name = f"corvus-it-build-tpl-{token}"
         artifact_name = f"corvus-it-build-art-{token}"
         verify_overlay = f"corvus-it-build-verify-{token}"
@@ -367,8 +369,7 @@ class TestBuildPipeline(SingleNodeCase):
         down and not register an artifact. ~2-3 min nested.
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         tpl_name = f"corvus-it-build-tpl-{token}"
         artifact_name = f"corvus-it-should-not-exist-{token}"
 
@@ -429,7 +430,7 @@ class TestBuildPipeline(SingleNodeCase):
 
         We deliberately do *not* apply `yaml/multi-os/multi-os.yml`
         here: the harness already registers its local Debian image
-        under the untagged `debian-generic` name used by this test's
+        under the tagged `debian-generic:12` reference used by this test's
         minimal template. Staging only what this build needs keeps
         the test self-contained.
 
@@ -462,11 +463,6 @@ class TestBuildPipeline(SingleNodeCase):
         build_path = (
             REPO_ROOT / "yaml" / "corvus-test-vm-alpine" / "corvus-test-vm-alpine.yml"
         )
-
-        # Make sure the harness's BaseImages catalogue is registered
-        # (gives us `debian-generic` referenced by the
-        # template below).
-        self.register_base_images()
 
         def _drop_artifact() -> None:
             for d in self.client.disks.list():
@@ -507,7 +503,7 @@ class TestBuildPipeline(SingleNodeCase):
             "                    runcmd:\n"
             "                      - systemctl enable --now qemu-guest-agent\n"
             "                drives:\n"
-            "                  - diskImage: debian-generic\n"
+            "                  - diskImage: debian-generic:12\n"
             "                    interface: virtio\n"
             "                    strategy: overlay\n"
             "                    cacheType: writeback\n"
@@ -588,8 +584,7 @@ class TestBuildPipeline(SingleNodeCase):
         """
 
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         tpl_name = f"corvus-it-build-tpl-{token}"
         artifact_name = f"corvus-it-build-art-{token}"
 
@@ -720,8 +715,7 @@ class TestBuildPipeline(SingleNodeCase):
         added wiring coverage.
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         tpl_name = f"corvus-it-build-tpl-{token}"
         artifact_name = f"corvus-it-build-art-{token}"
 
@@ -876,8 +870,7 @@ class TestBuildPipeline(SingleNodeCase):
         run. ~10 s — no bake.
         """
         token = secrets.token_hex(4)
-        images = self.register_base_images()
-        base_disk = images["corvus-test-vm"]
+        base_disk = "corvus-test-vm:latest"
         tpl_name = f"corvus-it-build-tpl-{token}"
         artifact_name = f"corvus-it-build-art-{token}"
 

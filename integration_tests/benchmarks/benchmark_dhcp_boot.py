@@ -25,7 +25,6 @@ from corvus_client.exceptions import CorvusError
 from corvus_test_harness.base_images import (
     GUEST_BASE_IMAGES_PATH,
     HOST_BASE_IMAGES_DIR,
-    discover,
 )
 from corvus_test_harness.cases import SingleNodeCase
 from corvus_test_harness.vm import Vm, _NetIfOptions
@@ -156,12 +155,6 @@ def _decode_capture(
 
 
 class TestDhcpBootBenchmark(SingleNodeCase):
-    def register_base_images(self) -> dict[str, str]:
-        return {
-            **super().register_base_images(),
-            "dhcp-bench-image": "dhcp-bench-image",
-        }
-
     def _measure(
         self,
         vm: Vm,
@@ -390,8 +383,7 @@ class TestDhcpBootBenchmark(SingleNodeCase):
         )
         output.mkdir(parents=True, exist_ok=False)
         print(f"DHCP benchmark results: {output}", flush=True)
-        catalogue = discover(self.topology.crv.disk_list())
-        source = catalogue["corvus-test-vm"]
+        source = self.registered_base_image("corvus-test-vm:latest").image
         (output / "run.json").write_text(
             json.dumps(
                 {"repetitions": count, "source_image": str(source.host_path)},
@@ -399,7 +391,6 @@ class TestDhcpBootBenchmark(SingleNodeCase):
             )
             + "\n"
         )
-        self.register_base_images()
         measurements = []
         with tempfile.TemporaryDirectory(
             prefix="dhcp-bench-", dir=HOST_BASE_IMAGES_DIR
@@ -409,8 +400,12 @@ class TestDhcpBootBenchmark(SingleNodeCase):
             image = _instrument(source.host_path, directory)
             shared = GUEST_BASE_IMAGES_PATH / directory.name
             capture = str(shared / "corvus-dhcp-bench/capture")
-            self.client.disks.register(
-                "dhcp-bench-image", str(shared / image.name), format="qcow2"
+            instrumented_disk = (
+                self.client.disks.register(
+                    "dhcp-bench-image", str(shared / image.name), format="qcow2"
+                )
+                .show()
+                .id
             )
             for scenario, runs, instrumented in (
                 ("slirp", count, True),
@@ -436,11 +431,14 @@ class TestDhcpBootBenchmark(SingleNodeCase):
                     no_dhcp = scenario == "no-dhcp"
 
                     class BenchVm(Vm):
-                        base_image_key = (
-                            "dhcp-bench-image" if instrumented else "corvus-test-vm"
-                        )
+                        backing_override = instrumented_disk if instrumented else None
                         start_on_enter = False
                         network_ref = scenario if nw is not None else None
+
+                        def _backing_disk(self) -> int | str:
+                            if self.backing_override is not None:
+                                return self.backing_override
+                            return super()._backing_disk()
 
                         def _net_ifs(self) -> list[_NetIfOptions]:
                             if self.network_ref is not None:

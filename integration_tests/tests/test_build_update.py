@@ -104,7 +104,7 @@ class TestBuildUpdate(SingleNodeCase):
 
     def test_target_ephemeral_publication_update_and_vm_cleanup(self) -> None:
         """Real publication honors the flag, update versions it, and VM deletion reaps it."""
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix:
             name, template = f"{prefix}-image", f"{prefix}-template"
             recipe = _build(name, template)
@@ -202,7 +202,7 @@ class TestBuildUpdate(SingleNodeCase):
         A failed downstream build keeps its previous image and provenance; after
         restart, retry skips the completed upstream build and repairs downstream.
         """
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         path = self.client.disks.get(base).show().placements[0].file_path
         with self._resources() as prefix, SqliteDatabase(self.node) as database:
             source, first, second, branch = [
@@ -300,7 +300,7 @@ class TestBuildUpdate(SingleNodeCase):
         Changed bytes with unchanged size/mtime publish a new upload ID and
         rebuild both consumers; overwrite forces the same propagation.
         """
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix, SqliteDatabase(self.node) as database:
             media, first, second = [
                 f"{prefix}-{suffix}" for suffix in ("media", "a", "b")
@@ -389,7 +389,7 @@ class TestBuildUpdate(SingleNodeCase):
 
     def test_overwrite_and_failed_retry_run_every_provisioner(self) -> None:
         """Each bake starts with a fresh VM, including retries after a failed suffix."""
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         with self._resources() as prefix, SqliteDatabase(self.node) as database:
             artifact, template = prefix + "-image", prefix + "-tpl"
             self.client.templates.create(yaml.safe_dump(_template(template, base)))
@@ -450,7 +450,7 @@ class TestBuildUpdate(SingleNodeCase):
         latest. Fresh publications retain input identities. A vanished source must
         fail instead of silently reusing output.
         """
-        base = self.register_base_images()["corvus-test-vm"]
+        base = "corvus-test-vm:latest"
         path = self.client.disks.get(base).show().placements[0].file_path
         with self._resources() as prefix, SqliteDatabase(self.node) as database:
             source, artifact, template = [

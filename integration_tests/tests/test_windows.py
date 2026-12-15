@@ -36,7 +36,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import cast
+from typing import ClassVar, cast
 
 import pytest
 from corvus_client import GuestAgentError, ServerError
@@ -64,6 +64,8 @@ pytestmark = [pytest.mark.slow]
 
 class TestWindows(SingleNodeCase):
     """One boot covering every Windows property."""
+
+    base_images: ClassVar[list[str]] = ["windows-server-2025-eval:latest"]
 
     # Windows-on-nested-KVM is glacial: 2-4 min boot + cloud-init,
     # then per-`guest_exec` round-trip ~5-10 s (QGA polls exec-status

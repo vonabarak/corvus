@@ -16,7 +16,7 @@ def test_vm_recipe_only_sets_guest_identity() -> None:
     )
     build = recipe["pipeline"][1]["build"]
     assert build["strategy"] == "offline-overlay"
-    assert build["sourceImage"] == "gentoo-musl-openrc-minimal"
+    assert build["sourceImage"] == "gentoo-musl-openrc-minimal:stable"
     assert "size" not in build["target"]
     key, provision = build["provisioners"]
     assert key["file"]["from"] == "../../integration_tests/keys/corvus-test-key.pub"
@@ -96,7 +96,7 @@ def test_node_recipe_only_sets_guest_identity() -> None:
     recipe = yaml.safe_load((directory / "corvus-test-node.yml").read_text())
     build = recipe["pipeline"][1]["build"]
     assert build["strategy"] == "offline-overlay"
-    assert build["sourceImage"] == "corvus-test-node-base:latest"
+    assert build["sourceImage"] == "corvus-test-node-base:stable"
     assert "size" not in build["target"]
     key, account = build["provisioners"]
     assert key["file"]["from"] == "../../integration_tests/keys/corvus-test-key.pub"
@@ -133,6 +133,7 @@ def test_make_selects_one_gentoo_import(image: str) -> None:
         check=True,
     )
     (disk,) = recipe["pipeline"][0]["apply"]["disks"]
+    assert disk["name"].endswith(":stable")
     assert f"{disk['import']}.sha256" in result.stdout
     assert f"build {image}.yml" in result.stdout
     assert '--var sha256="$sha"' in result.stdout

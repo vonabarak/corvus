@@ -1,7 +1,7 @@
 """Context managers that wrap the vm lifecycle for tests.
 
 A test method that needs a booted VM otherwise has to chain
-~25 lines of `register_base_images` lookup → `disks.create_overlay`
+~25 lines of `registered_base_image` lookup → `disks.create_overlay`
 → `vms.create` → `vm.attach_disk` (`vms.create` only creates the
 bare VM record; drives, network interfaces, SSH keys, and
 cloud-init are attached afterward) → `vm.start(wait=True)` → use
@@ -21,7 +21,7 @@ Two classes live here:
 
 Subclasses adjust:
 
-  * `base_image_key` — switch to "debian", "almalinux", etc.
+  * `base_image_selector` — switch to "debian-generic:12", "almalinux:10", etc.
   * `_drives()` — add OVMF pflash drives for UEFI.
   * `_prepare()` — register extra disks (e.g. OVMF) before VM
     create.
@@ -97,7 +97,7 @@ class Vm:
     Subclass to customise. The relevant overrides:
 
         class DebianVm(Vm):
-            base_image_key = "debian"
+            base_image_selector = "debian-generic:12"
 
         class UefiVm(Vm):
             def _prepare(self):
@@ -123,7 +123,7 @@ class Vm:
 
     # ---- overrideable defaults ---------------------------------------------
 
-    base_image_key: str = "corvus-test-vm"
+    base_image_selector: str = "corvus-test-vm:latest"
     cpu_count: int = 2
     ram: int = 1073741824  # 1Gb
     headless: bool = True
@@ -171,13 +171,11 @@ class Vm:
     def cap(self, value: SyncVm | None) -> None:
         self._cap = value
 
+    def _backing_disk(self) -> int | str:
+        return self.case.registered_base_image(self.base_image_selector).disk_id
+
     def __enter__(self) -> Self:
-        images = self.case.register_base_images()
-        base_disk = images.get(self.base_image_key)
-        if base_disk is None:
-            pytest.skip(
-                f"{self.base_image_key!r} base image not registered — run `make images` or the matching `make image IMAGE=<name>` command"
-            )
+        base_disk = self._backing_disk()
         self._prepare()
         # Anything past this point owns resources in the inner daemon;
         # if a step (or the subclass's `_post_start`) raises — including
@@ -475,7 +473,7 @@ class VmWindows(Vm):
     (see `Corvus/CloudInit.hs::isRawUserDataScript`).
     """
 
-    base_image_key = "windows-server-2025-eval"
+    base_image_selector = "windows-server-2025-eval:latest"
     cpu_count = 4
     ram = 4294967296  # 4Gb
     headless = False
@@ -548,7 +546,7 @@ class VmCloudInit(VmSsh):
 
     Subclasses MUST set:
 
-      * `base_image_key` — which disk in `register_base_images()` to
+      * `base_image_selector` — which disk in `registered_base_image()` to
         overlay (e.g. `"alpine"`, `"gentoo-glibc-systemd-headless"`).
 
     Subclasses MAY override:

@@ -196,15 +196,12 @@ example after publishing a new host image, run:
 make dev-node-vm-images
 ```
 
-The integration harness selects outer image versions tagged `latest` with
-local `.qcow2`, `.img`, or `.raw` files under `~/VMs/BaseImages`. Unregistered
-files and retained versions without `latest` are ignored. It registers the
-shared guest paths and prints each image name, inner ID, and backing path.
-Unchanged backing paths reuse the current inner version; changed paths
-publish a new version while retaining older versions and VM references.
-Harness directory aliases resolve to the same image and do not create
-additional registrations. An empty selection succeeds without building or
-downloading images, but still requires a working connection to the guest daemon.
+The registration command uses a fixed list of tagged selectors matching the
+dev-node templates. It looks up each version in the outer daemon and registers
+its shared guest path under the same name and tag in the inner daemon. It prints
+each registered selector, inner ID, and backing path, and reports unavailable
+fixtures. A rerun reuses the inner version for an unchanged file and publishes a
+new version when the file changes, retaining older versions and VM references.
 
 Registration requires a running VM and ready host client credentials from
 setup. It uses those credentials through the VSOCK relay on port 9876;

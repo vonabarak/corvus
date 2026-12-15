@@ -48,6 +48,7 @@ repository root. Image recipes remain owned by their Makefiles under `yaml/`.
 | `make venv` | Create/update root `.venv` with system site packages, Python test dependencies, and lint tools |
 | `make python-test` | Python client/admin/web/desktop tests against a temp daemon |
 | `make integration-tests` | Pytest nested-VM suite; accepts `MATCH=<pytest -k expr>` and `WORKERS=N` |
+| `make integration-tests-images` | Verify and prepare the standalone disk images required by integration tests |
 | `make integration-tests-clean` | Remove leftover `corvus-it-*` VMs/networks from aborted runs |
 | `make test` | Umbrella target: `unit-tests`, `python-test`, then `integration-tests` |
 | `make web-build` | Build frontend SPA and copy it into `python/corvus_web/static/` |

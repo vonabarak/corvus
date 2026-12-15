@@ -24,10 +24,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from .outer import Crv, CrvError
+from .base_images import resolve_test_image
+from .outer import Crv
 
 # The base disk name must match the `target.name` in the YAML.
-DISK_NAME = "corvus-test-node"
+DISK_NAME = "corvus-test-node:latest"
 
 # The YAML file relative to the repo root.
 DEFAULT_YAML = (
@@ -35,18 +36,6 @@ DEFAULT_YAML = (
     / "yaml"
     / "corvus-test-node"
     / "corvus-test-node.yml"
-)
-
-# The synthetic-installer ISO consumed by
-# `test_build_installer.py`. Registered out-of-band by
-# `yaml/corvus-test-installer/build-synthetic-installer.sh` (via `make
-# image IMAGE=installer`).
-INSTALLER_DISK_NAME = "corvus-test-installer-iso"
-INSTALLER_YAML = (
-    Path(__file__).resolve().parents[2]
-    / "yaml"
-    / "corvus-test-installer"
-    / "corvus-test-installer.yml"
 )
 
 
@@ -74,53 +63,5 @@ class ImageReady:
         path = yaml_path or DEFAULT_YAML
         if not path.is_file():
             raise FileNotFoundError(f"integration-test YAML not found at {path}")
-        if not _disk_exists(crv, disk_name):
-            raise RuntimeError(
-                f"Integration-test image {disk_name!r} is not registered with the outer daemon. Run `make image IMAGE=corvus-test-node` before `make integration-tests`."
-            )
+        resolve_test_image(crv, disk_name)
         return cls(disk_name=disk_name, yaml_path=path)
-
-
-@dataclass(frozen=True)
-class InstallerImageReady:
-    """Precondition check for the synthetic-installer ISO.
-
-    Mirrors `ImageReady` but checks for `corvus-test-installer-iso`,
-    the tiny boot ISO used by `test_build_installer.py` to exercise
-    the installer build strategy without spinning up a real vendor
-    installer. The ISO itself is assembled out-of-band by
-    `yaml/corvus-test-installer/build-synthetic-installer.sh`; the harness only
-    verifies it's registered with the outer daemon.
-    """
-
-    disk_name: str
-    yaml_path: Path
-
-    @classmethod
-    def ensure(
-        cls,
-        crv: Crv,
-        *,
-        yaml_path: Path | None = None,
-        disk_name: str = INSTALLER_DISK_NAME,
-    ) -> InstallerImageReady:
-        path = yaml_path or INSTALLER_YAML
-        if not path.is_file():
-            raise FileNotFoundError(f"installer-build YAML not found at {path}")
-        if not _disk_exists(crv, disk_name):
-            raise RuntimeError(
-                f"Synthetic installer ISO {disk_name!r} is not registered with the outer daemon. Run `make image IMAGE=installer` before `make integration-tests`."
-            )
-        return cls(disk_name=disk_name, yaml_path=path)
-
-
-def _disk_exists(crv: Crv, name: str) -> bool:
-    try:
-        crv.disk_show(name)
-        return True
-    except CrvError as e:
-        if (e.kind or "").endswith("not_found") or "not found" in (
-            e.message or ""
-        ).lower():
-            return False
-        raise

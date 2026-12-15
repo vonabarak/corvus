@@ -506,11 +506,8 @@ class TestMultiNodeDiskPlacement(ResourceCleanup, OneDaemonTwoNodesCase):
 
     def test_guest_files_on_remote_node(self, tmp_path: Path) -> None:
         """CLI on alpha and Python on host transfer bytes to a guest on beta."""
-        images = self.register_base_images()
-        base = images.get("corvus-test-vm")
-        if base is None:
-            pytest.skip("corvus-test-vm base image is not registered")
-        self.stage_base_images_on(1)
+        base = "corvus-test-vm:latest"
+        self.stage_base_images_on(1, "corvus-test-vm:latest")
         self.install_node_client_certs()
         name = _uniq("guest-files-beta")
         self.client_alpha.disks.create_overlay(name, base, ephemeral=True)

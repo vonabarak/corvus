@@ -65,7 +65,6 @@ from corvus_test_harness import (
     Crv,
     HostBinary,
     ImageReady,
-    InstallerImageReady,
     check_nested_kvm,
     check_outer_version,
     logs,
@@ -73,6 +72,7 @@ from corvus_test_harness import (
 from corvus_test_harness.cases import IntegrationTestCase, state_for
 from corvus_test_harness.log_expectations_plugin import LogExpectationsPlugin
 from corvus_test_harness.outer import JsonObject
+from corvus_test_harness.prepare_images import IMAGE_RECIPES
 from pluggy import Result
 
 if TYPE_CHECKING:
@@ -166,18 +166,6 @@ def host_binary() -> HostBinary:
 def image_ready(crv: Crv, outer_version: JsonObject) -> ImageReady:
     """Ensure the integration-test image + template are applied."""
     return ImageReady.ensure(crv)
-
-
-@pytest.fixture(scope="session")
-def installer_image_ready(crv: Crv) -> InstallerImageReady:
-    """Confirm the synthetic-installer ISO is registered with the outer daemon.
-
-    Consumed only by `test_build_installer.py`. Session-scoped so a
-    fresh checkout running `make integration-tests MATCH=
-    test_build_installer` fails fast with a single ERROR message
-    rather than once per test.
-    """
-    return InstallerImageReady.ensure(crv)
 
 
 @pytest.fixture(scope="session")
@@ -404,7 +392,7 @@ def pytest_collection_modifyitems(
     they land on workers in the first dispatch batch and start at t=0
     in parallel.
     """
-    by_class: dict[type, list[pytest.Item]] = {}
+    by_class: dict[type[IntegrationTestCase], list[pytest.Item]] = {}
     standalone: list[pytest.Item] = []
     for item in items:
         cls = _test_class(item)
@@ -412,6 +400,17 @@ def pytest_collection_modifyitems(
             by_class.setdefault(cls, []).append(item)
         else:
             standalone.append(item)
+
+    missing_recipes = {
+        selector
+        for cls in by_class
+        for selector in cls.base_images
+        if selector not in IMAGE_RECIPES
+    }
+    if missing_recipes:
+        raise pytest.UsageError(
+            f"No integration image recipe for {', '.join(sorted(missing_recipes))}"
+        )
 
     slow_groups: list[list[pytest.Item]] = []
     fast_groups: list[list[pytest.Item]] = []
