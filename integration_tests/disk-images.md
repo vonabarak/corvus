@@ -12,8 +12,7 @@ See [Required Images](README.md#required-images) for fixture setup.
 | --- | --- | --- |
 | [`TestApply::test_deploys_ssh_key_via_cloud_init`](tests/test_apply.py#L157) | `gentoo-glibc-systemd-headless-cloudinit:stable` | Boots a VM with an injected SSH key. |
 | [`TestApply::test_custom_cloud_init_creates_deployer_user`](tests/test_apply.py#L237) | `gentoo-glibc-systemd-headless-cloudinit:stable` | Boots a VM with custom cloud-init user data. |
-| [`TestBuildAlmaLinuxInstaller::test_unattended_desktop_installation`](tests/test_build_almalinux_installer.py#L86) | `almalinux-10-dvd-iso:latest` | Generates a Kickstart ISO, installs a desktop disk, and boots the captured disk twice. |
-| [`TestBuildInstaller::test_installer_strategy_roundtrip`](tests/test_build_installer.py#L67) | `corvus-test-installer-iso:latest` | Generates a marker ISO and reads back the marker from the captured installer disk. |
+| [`TestBuildAlmaLinuxInstaller::test_unattended_desktop_installation`](tests/test_build_almalinux_installer.py) | `almalinux-10-dvd-iso:latest` | Generates a Kickstart ISO, installs a desktop disk, and verifies the per-run Kickstart marker on both boots. |
 | [`TestBuildPipeline::test_builds_alpine_test_vm_image`](tests/test_build_pipeline.py#L421) | `debian-generic:12`, `ovmf-code`, `ovmf-vars` | Boots the Debian builder and publishes a per-run Alpine image. |
 | [`TestCloudInit::test_alpine`](tests/test_cloud_init.py#L132) | `alpine:3.21` | Boots the Alpine cloud image. |
 | [`TestCloudInit::test_almalinux`](tests/test_cloud_init.py#L139) | `almalinux:10` | Boots the AlmaLinux cloud image. |

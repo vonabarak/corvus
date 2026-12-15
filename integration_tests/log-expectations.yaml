@@ -107,18 +107,6 @@ classes:
         corvus.log:
           warnings: 0
           errors: 0
-  TestBuildInstaller:
-    nodes:
-      single:
-        corvus-netd.log:
-          warnings: 0
-          errors: 0
-        corvus-nodeagent.log:
-          warnings: 0
-          errors: 0
-        corvus.log:
-          warnings: 0
-          errors: 0
   TestBuildModes:
     nodes:
       single:

@@ -197,7 +197,6 @@ class TestBuildPipeline(SingleNodeCase):
             "corvus-test-vm-alpine",
             "multi-os",
             "windows-server-2025",
-            "corvus-test-installer",
             "gentoo",
             "windows-11",
             "debian-nginx",

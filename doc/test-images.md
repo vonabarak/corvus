@@ -12,7 +12,7 @@ make image-ensure IMAGE=corvus-test-node
 make image-check IMAGE=corvus-test-node
 make image-clean IMAGE=corvus-test-node
 make image-rebuild IMAGE=corvus-test-node
-make image-cache-clean IMAGE=installer
+make image-cache-clean IMAGE=almalinux-10-media
 ```
 
 Normal builds of managed images use conditional `update`. Imports reuse
@@ -162,12 +162,11 @@ and local answer ISO first.
 The AlmaLinux DVD belongs to `yaml/almalinux-10-media/`. Its desktop consumer
 uses a separate `OEMDRV` answer ISO containing the predefined Kickstart file.
 
-Windows and AlmaLinux answer media and the synthetic installer ISO are persistent
+Windows and AlmaLinux answer media are persistent
 uploads with `update`. Make regenerates each local ISO only when its declared files,
 Makefile, generation script, or selected packages change. This preserves the
 exact ISO bytes across unchanged runs, including their embedded timestamps;
-it does not promise reproducible output after regeneration. The synthetic
-installer script only creates a local ISO; its Makefile owns publication.
+it does not promise reproducible output after regeneration.
 Unchanged uploaded media retain their image IDs, so dependent builds skip when
 all their other metadata matches. Changed media publish new IDs and rebuild
 consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
@@ -188,7 +187,6 @@ consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
 | `almalinux-10-desktop` | [yaml/almalinux-10-desktop/](../yaml/almalinux-10-desktop/README.md) | Offline Kickstart installation of GNOME with automatic login, VirtIO graphics/sound, and QEMU guest agent; no cloud-init. Publishes `almalinux-10-desktop-base` and its runtime template. |
 | `windows-server-media` | `yaml/windows-server-media/` | Pinned `windows-server-2025-iso` evaluation installation medium. |
 | `windows` | `yaml/windows-server-2025/` | `BaseImages/WindowsServer2025/<id>-windows-server-2025-eval.qcow2`, used by Windows and cloudbase-init integration coverage. (Image ID `windows` is a Make selector; the registered disk is `windows-server-2025-eval`.) |
-| `installer` | `yaml/corvus-test-installer/` | `BaseImages/SyntheticInstaller/<id>-corvus-test-installer-iso.raw`, a small ISO used by `test_build_installer.py` to exercise the installer strategy. Its download cache is `yaml/corvus-test-installer/cache/`. |
 | `key` | `integration_tests/keys/` | The SSH keypair embedded in the node and inner-VM images, used by the harness tunnel. |
 | `gentoo-glibc-systemd-builder` | `yaml/gentoo/` | Native tool overlay of the registered glibc/systemd headless cloud-init image. |
 | `gentoo-musl-openrc-builder` | `yaml/gentoo/` | Native tool overlay of the registered musl/OpenRC headless cloud-init image. |
@@ -214,7 +212,7 @@ unregistered files are ignored; IDs or filenames never select the latest.
 Missing published files or ambiguous local placements fail registration.
 
 The integration suite requires `node`, `vm`, `multi-os`, `freebsd`, `windows`,
-`installer`, `almalinux-10-media`, and `key`. Run `make image-ensure IMAGE=<name>`
+`almalinux-10-media`, and `key`. Run `make image-ensure IMAGE=<name>`
 before running the suite; dependencies are ensured automatically. Use `make image IMAGE=<name>`
 when deliberately publishing a replacement fixture.
 

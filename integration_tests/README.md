@@ -545,7 +545,6 @@ scripts/ssh-it <node> mountpoint /home/corvus/VMs/BaseImagesRO
 - **Missing cloud-init distro image**: run `make image-ensure IMAGE=gentoo-glibc-systemd-headless-cloudinit
 make image-ensure IMAGE=multi-os` (or `IMAGE=freebsd` for FreeBSD).
 - **Missing Windows image**: run `make image-ensure IMAGE=windows`.
-- **Missing synthetic installer ISO**: run `make image-ensure IMAGE=installer`.
 - **Stale binary warning**: run `stack build` before trusting results.
 - **No `vsock_cid` on a test node**: check the outer VM is running and the host
   supports VSOCK/KVM; inspect `crv vm show <node>`.

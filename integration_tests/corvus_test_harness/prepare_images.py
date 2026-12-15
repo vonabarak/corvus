@@ -20,7 +20,6 @@ IMAGE_RECIPES = {
     "alpine:3.21": "multi-os",
     "freebsd:15": "freebsd",
     "windows-server-2025-eval:latest": "windows",
-    "corvus-test-installer-iso:latest": "installer",
     "almalinux-10-dvd-iso:latest": "almalinux-10-media",
 }
 

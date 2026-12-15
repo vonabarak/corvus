@@ -13,7 +13,6 @@ IMAGE_DIR_windows-server-media := windows-server-media
 IMAGE_DIR_almalinux-10-media := almalinux-10-media
 IMAGE_DIR_almalinux-10-desktop := almalinux-10-desktop
 IMAGE_DIR_windows := windows-server-2025
-IMAGE_DIR_installer := corvus-test-installer
 IMAGE_DIR_key := ../integration_tests/keys
 IMAGE_DIR_corvus-test-node-base := gentoo
 IMAGE_ARGS_corvus-test-node-base := IMAGE=corvus-test-node-base
@@ -42,7 +41,7 @@ GENTOO_IMPORTS := corvus-test-node-base gentoo-glibc-systemd-builder gentoo-glib
 	gentoo-musl-openrc-headless gentoo-musl-openrc-headless-cloudinit gentoo-musl-openrc-minimal
 IMAGES := corvus-test-node corvus-test-vm multi-os freebsd freebsd-headless \
 	virtio-win windows-server-media almalinux-10-media almalinux-10-desktop \
-	windows installer key $(GENTOO_IMPORTS) windows-11 \
+	windows key $(GENTOO_IMPORTS) windows-11 \
 	windows-11-desktop debian-nginx ubuntu-nginx monitor
 
 .PHONY: image image-ensure image-clean image-rebuild image-check image-cache-clean image-list \
@@ -84,7 +83,7 @@ image-list:
 
 # Shared sources are prepared before consumers; avoid refreshing them again.
 images:
-	@for image in $(GENTOO_IMPORTS) key multi-os freebsd freebsd-headless corvus-test-node corvus-test-vm virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows installer windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor; do \
+	@for image in $(GENTOO_IMPORTS) key multi-os freebsd freebsd-headless corvus-test-node corvus-test-vm virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor; do \
 	  case "$$image" in \
 	  freebsd-headless|corvus-test-node|corvus-test-vm|almalinux-10-desktop|windows|windows-11|windows-11-desktop|debian-nginx|ubuntu-nginx|monitor) \
 	    $(MAKE) --no-print-directory image IMAGE=$$image BUILD_DEPENDENCIES=dependencies ;; \
@@ -92,10 +91,10 @@ images:
 	done
 
 images-clean:
-	@for image in $(GENTOO_IMPORTS) monitor ubuntu-nginx debian-nginx windows-11-desktop windows-11 windows almalinux-10-desktop almalinux-10-media virtio-win windows-server-media installer corvus-test-vm freebsd-headless freebsd multi-os corvus-test-node; do $(MAKE) --no-print-directory image-clean IMAGE=$$image || exit $$?; done
+	@for image in $(GENTOO_IMPORTS) monitor ubuntu-nginx debian-nginx windows-11-desktop windows-11 windows almalinux-10-desktop almalinux-10-media virtio-win windows-server-media corvus-test-vm freebsd-headless freebsd multi-os corvus-test-node; do $(MAKE) --no-print-directory image-clean IMAGE=$$image || exit $$?; done
 
 images-rebuild:
-	@for image in $(GENTOO_IMPORTS) multi-os freebsd freebsd-headless corvus-test-node corvus-test-vm virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows installer windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor; do \
+	@for image in $(GENTOO_IMPORTS) multi-os freebsd freebsd-headless corvus-test-node corvus-test-vm virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor; do \
 	  case "$$image" in \
 	  freebsd-headless|corvus-test-node|corvus-test-vm|almalinux-10-desktop|windows|windows-11|windows-11-desktop|debian-nginx|ubuntu-nginx|monitor) \
 	    $(MAKE) --no-print-directory image-rebuild IMAGE=$$image BUILD_DEPENDENCIES=dependencies ;; \
@@ -103,4 +102,4 @@ images-rebuild:
 	done
 
 images-ensure:
-	@for image in $(GENTOO_IMPORTS) key multi-os freebsd freebsd-headless corvus-test-node corvus-test-vm virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows installer windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor; do $(MAKE) --no-print-directory image-ensure IMAGE=$$image || exit $$?; done
+	@for image in $(GENTOO_IMPORTS) key multi-os freebsd freebsd-headless corvus-test-node corvus-test-vm virtio-win windows-server-media almalinux-10-media almalinux-10-desktop windows windows-11 windows-11-desktop debian-nginx ubuntu-nginx monitor; do $(MAKE) --no-print-directory image-ensure IMAGE=$$image || exit $$?; done
