@@ -48,6 +48,9 @@ Corvus manages QEMU/KVM VMs. Haskell code lives in `src/` and `app/`;
   policy. Keep presence-only `ensure` separate from update or forced publication.
   Do not duplicate import declarations in consumer pipelines. See
   [Image builds](doc/test-images.md#import-ownership) for workflow details.
+- When implementing integration tests, do not add test-specific cleanup on
+  disposable test nodes. Leave test state available for failure investigation
+  and let the harness dispose of the node.
 
 ## Required commands
 
