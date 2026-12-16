@@ -1,5 +1,5 @@
 DISKS := corvus-test-vm-alpine
-TEMPLATES :=
+TEMPLATES := corvus-test-vm-alpine-bake
 PIPELINE := corvus-test-vm-alpine.yml
 
 IMAGE_POLICY ?= update
@@ -11,9 +11,7 @@ include ../image.mk
 
 # Refresh upstream inputs for build; ensure only fills missing outputs.
 build-dependencies:
-	+$(MAKE) -C ../../integration_tests/keys build
-	+$(MAKE) -C ../multi-os build IMAGE_POLICY=$(IMAGE_POLICY)
+	+$(MAKE) -C ../gentoo build IMAGE=musl-openrc-builder IMAGE_POLICY=$(IMAGE_POLICY)
 
 dependencies:
-	+$(MAKE) -C ../../integration_tests/keys build
-	+$(MAKE) -C ../multi-os ensure
+	+$(MAKE) -C ../gentoo ensure IMAGE=musl-openrc-builder

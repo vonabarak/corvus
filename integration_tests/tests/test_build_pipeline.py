@@ -72,7 +72,10 @@ _BAKE_TEMPLATE = textwrap.dedent(
 
 
 class TestBuildPipeline(SingleNodeCase):
-    base_images: ClassVar[list[str]] = ["corvus-test-vm:latest", "debian-generic:12"]
+    base_images: ClassVar[list[str]] = [
+        "corvus-test-vm:latest",
+        "gentoo-musl-openrc-builder:stable",
+    ]
 
     def test_build_variable_defaults(self, tmp_path: Path) -> None:
         source = tmp_path / "build.yml"
@@ -419,143 +422,88 @@ class TestBuildPipeline(SingleNodeCase):
             tpl.delete()
 
     def test_builds_alpine_test_vm_image(self) -> None:
-        """End-to-end build of the project's Alpine test image.
-
-        Drives `crv build yaml/corvus-test-vm-alpine/corvus-test-vm-alpine.yml`
-        after staging the `debian12` bake template inline (the
-        build uses it as the bake VM for the apk-tools-static
-        bootstrap → chroot → GRUB BIOS+UEFI install →
-        qemu-guest-agent + vsock-sshd flow).
-
-        We deliberately do *not* apply `yaml/multi-os/multi-os.yml`
-        here: the harness already registers its local Debian image
-        under the tagged `debian-generic:12` reference used by this test's
-        minimal template. Staging only what this build needs keeps
-        the test self-contained.
-
-        We rewrite the build YAML to use a unique per-test artifact name.
-        The harness pins the published `corvus-test-vm` version for sibling
-        tests, so cleanup must only delete this test's new artifact.
-
-        Slow: nested bake runs ~5-10 min under doubly-nested KVM.
-        """
-        # The bake VM uses Debian's cloud image and cloud-init to
-        # install qemu-guest-agent at first boot ('packages: [qemu-
-        # guest-agent]'). Without outbound internet on the test-node,
-        # apt-get can't reach Debian's mirrors and the agent never
-        # starts — the bake VM times out with 'guest agent did not
-        # respond within 90000 ms'. Detect the lack of outbound and
-        # skip with a clear reason rather than burning 90 s.
-        # 'TestNode.run' returns 'subprocess.CompletedProcess'
-        # (exit status field is 'returncode').
+        """Build Alpine, verify BIOS boot, and stop the VM through Corvus."""
         probe = self.node.run(
-            "ping -c 1 -W 2 1.1.1.1",
+            "curl -fsSL --max-time 10 -o /dev/null "
+            "https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/APKINDEX.tar.gz",
             check=False,
         )
-        if probe.returncode != 0:
+        if probe.returncode in (6, 7, 28):
             pytest.skip(
-                f"test-node {self.node.name!r} can't reach the internet on its own; the Debian-cloud bake VM cannot 'apt install qemu-guest-agent' without it. Set up the host's VDE uplink to a real NIC + NAT, then re-run."
+                f"test node cannot reach the Alpine package mirror: {probe.stderr!r}"
             )
+        assert probe.returncode == 0, probe.stderr
 
         token = secrets.token_hex(4)
         artifact_name = f"corvus-it-corvus-test-vm-alpine-{token}"
         build_path = (
             REPO_ROOT / "yaml" / "corvus-test-vm-alpine" / "corvus-test-vm-alpine.yml"
         )
-
-        def _drop_artifact() -> None:
-            for d in self.client.disks.list():
-                if d.name == artifact_name:
-                    self.client.disks.get(artifact_name, by_name=True).delete()
-                    return
-
-        # Minimal apply: the SSH key, OVMF firmware disks (read
-        # from the test-node's local /usr/share/edk2/, no
-        # downloads), and the bake template. The default update policy makes
-        # the test idempotent — re-running in the same topology
-        # leaves prior entries untouched.
-        bake_template_yaml = textwrap.dedent(
-            "\n"
-            "            sshKeys:\n"
-            "              - name: corvus\n"
-            '                publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDpO6w7latI2iS1Q7SctsaIXa/p4K9DbJfNTmuQwDVOD"\n'
-            "\n"
-            "            disks:\n"
-            "              - name: ovmf-code\n"
-            '                register: "/usr/share/edk2/OvmfX64/OVMF_CODE_4M.qcow2"\n'
-            "                format: qcow2\n"
-            "              - name: ovmf-vars\n"
-            '                register: "/usr/share/edk2/OvmfX64/OVMF_VARS_4M.qcow2"\n'
-            "                format: qcow2\n"
-            "\n"
-            "            templates:\n"
-            "              - name: debian12\n"
-            '                description: "Debian 12 (bake template for corvus-test-vm)"\n'
-            "                cpuCount: 4\n"
-            "                ram: 2048M\n"
-            "                cloudInit: true\n"
-            "                guestAgent: true\n"
-            "                cloudInitConfig:\n"
-            "                  userData:\n"
-            "                    packages:\n"
-            "                      - qemu-guest-agent\n"
-            "                    runcmd:\n"
-            "                      - systemctl enable --now qemu-guest-agent\n"
-            "                drives:\n"
-            "                  - diskImage: debian-generic:12\n"
-            "                    interface: virtio\n"
-            "                    strategy: overlay\n"
-            "                    cacheType: writeback\n"
-            "                    discard: true\n"
-            "                  - diskImage: ovmf-code\n"
-            "                    interface: pflash\n"
-            "                    readOnly: true\n"
-            "                    strategy: direct\n"
-            "                  - diskImage: ovmf-vars\n"
-            "                    interface: pflash\n"
-            "                    strategy: clone\n"
-            "                networkInterfaces:\n"
-            "                  - type: vde\n"
-            "                    hostDevice: /run/vde2/switch.ctl\n"
-            "                sshKeys:\n"
-            "                  - name: corvus\n"
-            "        "
-        ).strip()
-        self.client.apply(bake_template_yaml, wait=True)
-
-        # Preprocess the build YAML (inlines file refs like the
-        # SSH-key pubkey) then patch the target/build names so we
-        # don't write back into the shared `corvus-test-vm` slot.
-        preprocessed = preprocess_build_yaml(str(build_path))
-        doc = yamlmod.safe_load(preprocessed)
+        doc = yamlmod.safe_load(preprocess_build_yaml(str(build_path)))
         for step in doc["pipeline"]:
-            build = step.get("build")
-            if isinstance(build, dict):
-                build["name"] = artifact_name
-                build.get("target", {}).pop("name", None)
+            if "build" in step:
+                step["build"]["name"] = artifact_name
 
+        pipeline_end = None
+        for ev in self.client.build_stream_text(yamlmod.safe_dump(doc)):
+            if isinstance(ev, BuildStepOutput):
+                print(ev.line)
+            if isinstance(ev, BuildPipelineEnd):
+                pipeline_end = ev
+
+        assert pipeline_end is not None, "no BuildPipelineEnd event seen"
+        assert [build.name for build in pipeline_end.builds] == ["apply", artifact_name]
+        assert all(not build.error_message for build in pipeline_end.builds), (
+            pipeline_end
+        )
+        build = pipeline_end.builds[1]
+        assert build.artifact_disk_id, build
+        artifact = self.client.disks.get(build.artifact_disk_id).show()
+        assert artifact.name == artifact_name
+        assert len(artifact.placements) == 1
+        placement = artifact.placements[0]
+        assert placement.node.name == self.node.short_name
+        assert placement.file_path.startswith("/home/corvus/VMs/BaseImages/Alpine/")
+        assert not any(vm.name.startswith("__build_") for vm in self.client.vms.list())
+
+        name = f"{artifact_name}-bios"
+        vm = self.client.vms.create(
+            name,
+            cpu_count=1,
+            ram=536870912,
+            headless=True,
+            guest_agent=True,
+            cloud_init=False,
+            vsock=True,
+        )
         try:
-            pipeline_end = None
-            for ev in self.client.build_stream_text(yamlmod.safe_dump(doc)):
-                if isinstance(ev, BuildPipelineEnd):
-                    pipeline_end = ev
+            self.client.disks.create_overlay(name, artifact_name, ephemeral=True)
+            vm.attach_disk(name, interface="virtio")
+            vm.start(wait=True)
+            result = vm.guest_exec(
+                '. /etc/os-release && test "$ID" = alpine && test ! -d /sys/firmware/efi'
+            )
+            assert result.exit_code == 0, result
 
-            assert pipeline_end is not None, "no BuildPipelineEnd event seen"
-            assert len(pipeline_end.builds) == 1
-            bo = pipeline_end.builds[0]
-            assert not bo.error_message, bo
-            assert bo.artifact_disk_id, bo
+            cid = vm.show().vsock_cid
+            assert cid is not None
+            banner = self.node.run(
+                f"for attempt in $(seq 1 15); do "
+                f"timeout 2 socat -u VSOCK-CONNECT:{cid}:22 - | head -n 1 "
+                f"| grep '^SSH-' && exit 0; sleep 1; done; exit 1",
+                check=False,
+            )
+            if banner.returncode != 0:
+                diagnostics = vm.guest_exec("rc-status -a; /usr/sbin/sshd -t")
+                details = "\n".join(
+                    (banner.stderr.decode(errors="replace"), str(diagnostics))
+                )
+                pytest.fail(f"VSOCK SSH failed: {details}")
 
-            disk_names = [d.name for d in self.client.disks.list()]
-            assert artifact_name in disk_names
-
-            # `cleanup: onSuccess` on the bake means the bake VM
-            # is reaped on success — assert there are no
-            # __build_* leftovers.
-            vm_names = [v.name for v in self.client.vms.list()]
-            assert not any(n.startswith("__build_") for n in vm_names), vm_names
+            vm.stop(wait=True)
+            assert vm.show().status == "stopped"
         finally:
-            _drop_artifact()
+            vm.delete(force=True)
 
     def test_provisioner_output_streams_live(self) -> None:
         """Provisioner stdout reaches the client line-by-line, not in

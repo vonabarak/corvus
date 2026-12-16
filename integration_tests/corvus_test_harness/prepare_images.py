@@ -12,6 +12,7 @@ from .outer import Crv
 
 IMAGE_RECIPES = {
     DISK_NAME: "corvus-test-node",
+    "gentoo-musl-openrc-builder:stable": "gentoo-musl-openrc-builder",
     "corvus-test-vm:latest": "corvus-test-vm",
     "gentoo-glibc-systemd-headless-cloudinit:stable": "gentoo-glibc-systemd-headless-cloudinit",
     "debian-generic:12": "multi-os",

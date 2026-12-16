@@ -181,7 +181,7 @@ consumers. `image-rebuild` uses `overwrite` for imports, uploads, and builds;
 | `corvus-test-vm` | `yaml/corvus-test-vm/` (`IMAGE=corvus-test-vm`) | `BaseImages/Gentoo/<id>-corvus-test-vm.qcow2`, the inner musl/OpenRC VM used by Linux lifecycle, storage, network, and virtiofs tests. Imports the musl/OpenRC builder and minimal base. |
 | `freebsd` | `yaml/freebsd/` | FreeBSD 15.1 NoCloud source and `freebsd15` template. |
 | `freebsd-headless` | `yaml/freebsd/` | [Serial-console FreeBSD with preinstalled QGA](../yaml/freebsd/README.md); prepares `freebsd` first. |
-| `multi-os` | `yaml/multi-os/` | Debian 12, Ubuntu 26.04, AlmaLinux 10, and Alpine 3.21 base disks used by cloud-init tests and as the Alpine recipe-build fixture’s bake host. |
+| `multi-os` | `yaml/multi-os/` | Debian 12, Ubuntu 26.04, AlmaLinux 10, and Alpine 3.21 base disks used by cloud-init tests. |
 | `virtio-win` | `yaml/virtio-win/` | Shared, pinned `virtio-win-iso` installation medium. |
 | `almalinux-10-media` | `yaml/almalinux-10-media/` | Official AlmaLinux 10 `x86_64_v2` DVD, verified against its current SHA256; shared with nested tests under `BaseImages/AlmaLinux10/Media/`. |
 | `almalinux-10-desktop` | [yaml/almalinux-10-desktop/](../yaml/almalinux-10-desktop/README.md) | Offline Kickstart installation of GNOME with automatic login, VirtIO graphics/sound, and QEMU guest agent; no cloud-init. Publishes `almalinux-10-desktop-base` and its runtime template. |
@@ -228,6 +228,7 @@ key, and grants the account passwordless doas. SSH accepts public-key
 authentication and generates host keys on first boot.
 
 The full recipe-build integration test deliberately builds the separate Alpine
-fixture under `yaml/corvus-test-vm-alpine/`, not a nested Gentoo toolchain. It
-uses unique disposable output names and does not replace the default guest.
+fixture under `yaml/corvus-test-vm-alpine/` using the Gentoo musl/OpenRC builder
+and a user-mode NIC. It verifies BIOS boot, QGA, and VSOCK SSH, then stops the VM
+through Corvus. The published image stays on the disposable test node.
 To publish that fixture manually, run `make -C yaml/corvus-test-vm-alpine build`.
