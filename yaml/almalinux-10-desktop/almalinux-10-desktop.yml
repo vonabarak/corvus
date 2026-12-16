@@ -56,7 +56,7 @@ pipeline:
         ifExists: "{{ image_if_exists }}"
         format: qcow2
         compact: true
-        path: BaseImages/AlmaLinux10/
+        path: BaseImages/AlmaLinux/
       # Select "Start AlmaLinux" (the first menu entry) immediately. The
       # preselected second entry checks the DVD again before installation.
       bootKeys:

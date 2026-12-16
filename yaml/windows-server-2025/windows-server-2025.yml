@@ -128,7 +128,7 @@ pipeline:
         # alongside the other base images. The integration-test harness
         # virtiofs-mounts ~/VMs/BaseImages into the test VM and registers
         # everything it finds with the inner daemon.
-        path: BaseImages/WindowsServer2025/
+        path: BaseImages/Windows/
 
       # The installer strategy:
       #   * does not require guestAgent: true on the template

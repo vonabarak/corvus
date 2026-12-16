@@ -614,34 +614,3 @@ make integration-tests MATCH=database_migrations
 
 See [Database Migrations](../doc/database-migrations.md) for the framework and
 fixture-maintenance rules.
-
-## DHCP boot benchmark
-
-Run the opt-in benchmark on an idle host with nested KVM, the standard test
-images, and host `guestfish`, `qemu-img`, `ldd`, and `tcpdump`. The test copies
-the registered Gentoo guest to temporary storage and bundles the host capture
-tool and its dynamic libraries into that copy. The host and guest must use
-the same CPU architecture.
-
-```sh
-export CORVUS_DHCP_BOOT_OUTPUT=/tmp/corvus-dhcp-run
-PYTHONPATH=python:integration_tests \
-.venv/bin/pytest integration_tests/benchmarks/benchmark_dhcp_boot.py -v -s \
-  --log-expectations "$CORVUS_DHCP_BOOT_OUTPUT/log-expectations.yaml"
-```
-
-Choose a new output directory for each run. Set `CORVUS_DHCP_BOOT_COUNT=1` for
-a smoke run. The default runs ten cold/warm pairs each on SLIRP and managed
-DHCP, five boots on a managed network with DHCP disabled, and three fresh
-uninstrumented controls per DHCP backend. The first DHCP-disabled boot reuses
-an overlay that acquired a lease on that network.
-
-Each boot directory contains an event timeline, available packet captures
-and guest traces, and clock calibration bounds. `summary.csv` gives timing
-ranges and missing observations per scenario. Repeated DHCP messages remain
-in the timeline with their transaction IDs. Use the guest capture for
-DHCP-to-IPv4 intervals and the bridge capture for managed DHCP response
-times. Cross-machine intervals have additional uncertainty from clock
-calibration. The kernel boot timestamp is estimated from guest uptime.
-SSH readiness is measured over VSOCK. Compare instrumented and control
-readiness times before interpreting small timing differences.
