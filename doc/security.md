@@ -264,13 +264,11 @@ they never wrap with TLS in the first place.
 The integration test suite (under `integration_tests/`) runs
 every test through the full mTLS handshake. The harness builds
 its own ephemeral CA per test class (via the same
-`corvus_admin.ca` module operators use), drops the cert trio
-into `/etc/corvus/` on each test-node VM over SSH-over-VSOCK,
-and starts the inner `corvus.service` / `corvus-nodeagent.service`
-/ `corvus-netd.service` with TLS on. The test image installs
-these units but no longer enables them at bake time — the
-harness drives the cert-deploy + start step from
-`integration_tests/corvus_test_harness/component_deploy.py`.
+`corvus_admin.ca` module operators use) and deploys certificates over
+SSH-over-VSOCK. The daemon and nodeagent run as `corvus` user services
+and read certificates from `~/.config/corvus/`. Netd runs as a root
+system service and reads certificates from `/etc/corvus/`. The harness
+installs the user units and starts all three services with TLS enabled.
 
 Two-node tests pick one of two shapes:
 

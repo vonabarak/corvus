@@ -181,7 +181,8 @@ class TestBuildAlmaLinuxInstaller(SingleNodeCase):
             # Preserve the bake/runtime and topology on failure for SPICE access.
             for unit in ("corvus-nodeagent", "corvus"):
                 result = self.node.run(
-                    f"sudo journalctl -u {unit} --no-pager -n 150", check=False
+                    f"sudo -n journalctl _SYSTEMD_USER_UNIT={unit}.service _UID=$(id -u) --no-pager -n 150",
+                    check=False,
                 )
                 print(result.stdout.decode(errors="replace"), flush=True)
             raise

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import secrets
-import sys
-from contextlib import suppress
 
 import pytest
 from corvus_test_harness import SingleNodeCase
@@ -21,11 +19,6 @@ class TestVmAudio(SingleNodeCase):
         node = topology.nodes[0]
         uid = node.run("id -u").stdout.decode().strip()
         runtime_dir = f"/run/user/{uid}"
-        env = (
-            f"env XDG_RUNTIME_DIR={runtime_dir} "
-            f"DBUS_SESSION_BUS_ADDRESS=unix:path={runtime_dir}/bus"
-        )
-        systemctl = f"{env} systemctl --user"
         units = [
             "pipewire.socket",
             "pipewire.service",
@@ -34,7 +27,6 @@ class TestVmAudio(SingleNodeCase):
             "pipewire-pulse.service",
         ]
         unit_names = " ".join(units)
-        link = "/run/corvus/pipewire-0"
 
         def wait_for(probe: str, description: str, attempts: int = 50) -> None:
             ready = node.run(
@@ -43,48 +35,26 @@ class TestVmAudio(SingleNodeCase):
             )
             assert ready.returncode == 0, f"{description}: {ready.stderr.decode()}"
 
-        def diagnostics() -> str:
-            matches = " ".join(f"_SYSTEMD_USER_UNIT={unit}" for unit in units)
-            result = node.run(
-                f"{systemctl} --no-pager status {unit_names}; "
-                f"sudo -n journalctl -b --no-pager -n 100 _UID={uid} {matches}; "
-                f"sudo -n journalctl -b --no-pager -n 30 -u user@{uid}.service",
-                check=False,
-            )
-            return (result.stdout + result.stderr).decode(errors="replace")
+        node.user_systemctl(f"start {unit_names}")
 
-        try:
-            node.run("sudo -n loginctl enable-linger corvus")
-            wait_for(
-                f"test -S {runtime_dir}/bus",
-                "corvus user bus did not appear",
-                attempts=300,
-            )
-            node.run(f"{systemctl} start {unit_names}")
+        wait_for(
+            f"PIPEWIRE_RUNTIME_DIR={runtime_dir} timeout 1s pw-cli info 0 >/dev/null",
+            "PipeWire did not respond at the QEMU socket",
+        )
 
-            node.run(f"ln -sT {runtime_dir}/pipewire-0 {link}")
-            wait_for(
-                "PIPEWIRE_RUNTIME_DIR=/run/corvus timeout 1s pw-cli info 0 >/dev/null",
-                "PipeWire did not respond at the QEMU socket",
-            )
-
-            # WirePlumber links QEMU's streams to the sink and its monitor.
-            pulse_socket = f"{runtime_dir}/pulse/native"
-            sink = "corvus_test"
-            source = f"{sink}.monitor"
-            pactl = f"timeout 1s pactl --server=unix:{pulse_socket}"
-            wait_for(f"{pactl} info >/dev/null", "PulseAudio did not respond")
-            node.run(f"{pactl} load-module module-null-sink sink_name={sink}")
-            wait_for(
-                f"{pactl} list short sinks | cut -f2 | grep -Fxq {sink} && "
-                f"{pactl} list short sources | cut -f2 | grep -Fxq {source}",
-                "PulseAudio did not expose the test sink and its monitor",
-            )
-            return f"server=unix:{pulse_socket},out.name={sink},in.name={source}"
-        except Exception:
-            with suppress(Exception):
-                print(diagnostics(), file=sys.stderr)
-            raise
+        # WirePlumber links QEMU's streams to the sink and its monitor.
+        pulse_socket = f"{runtime_dir}/pulse/native"
+        sink = "corvus_test"
+        source = f"{sink}.monitor"
+        pactl = f"timeout 1s pactl --server=unix:{pulse_socket}"
+        wait_for(f"{pactl} info >/dev/null", "PulseAudio did not respond")
+        node.run(f"{pactl} load-module module-null-sink sink_name={sink}")
+        wait_for(
+            f"{pactl} list short sinks | cut -f2 | grep -Fxq {sink} && "
+            f"{pactl} list short sources | cut -f2 | grep -Fxq {source}",
+            "PulseAudio did not expose the test sink and its monitor",
+        )
+        return f"server=unix:{pulse_socket},out.name={sink},in.name={source}"
 
     @pytest.mark.parametrize(
         ("backend", "model", "pci_id"),

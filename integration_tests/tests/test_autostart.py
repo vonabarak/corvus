@@ -74,13 +74,13 @@ def _restart_unit(node: TestNode, unit: str) -> None:
     this file is self-contained and doesn't import from another test
     module.
     """
-    node.run(f"sudo systemctl restart {unit}", check=True)
+    node.service_systemctl(unit, "restart", check=True)
     # systemctl returns once the unit has been re-queued, not once
     # ExecStart succeeded. Settle briefly, then poll for active.
     time.sleep(0.5)
     deadline = time.monotonic() + 15.0
     while time.monotonic() < deadline:
-        r = node.run(f"systemctl is-active {unit}", check=False)
+        r = node.service_systemctl(unit, "is-active", check=False)
         if r.stdout.decode().strip() == "active":
             return
         time.sleep(0.5)

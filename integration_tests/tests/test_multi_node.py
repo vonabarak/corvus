@@ -466,10 +466,10 @@ class TestAdminStateStickiness(OneDaemonTwoNodesCase):
 
         def journal_after_now() -> str:
             result = host.run(
-                "sudo journalctl -u corvus.service -n 0 --show-cursor --no-pager"
+                "sudo -n journalctl _SYSTEMD_USER_UNIT=corvus.service _UID=$(id -u) -n 0 --show-cursor --no-pager"
             )
             cursor = result.stdout.decode().split("-- cursor: ", 1)[1].strip()
-            return f"sudo journalctl -u corvus.service --no-pager --after-cursor={shlex.quote(cursor)}"
+            return f"sudo -n journalctl _SYSTEMD_USER_UNIT=corvus.service _UID=$(id -u) --no-pager --after-cursor={shlex.quote(cursor)}"
 
         def assert_no_dials(journal: str) -> None:
             time.sleep(11)
@@ -505,7 +505,7 @@ class TestAdminStateStickiness(OneDaemonTwoNodesCase):
             assert_no_dials(journal)
 
             journal = journal_after_now()
-            host.run("sudo systemctl restart corvus.service")
+            host.user_systemctl("restart corvus.service")
             host._client = None
             with suppress(Exception):
                 client.close()
@@ -542,7 +542,7 @@ class TestAdminStateStickiness(OneDaemonTwoNodesCase):
             name, "127.0.0.1", node_agent_port=1, net_agent_port=2, base_path="/tmp"
         )
         journal = (
-            "sudo journalctl -u corvus.service --no-pager "
+            "sudo -n journalctl _SYSTEMD_USER_UNIT=corvus.service _UID=$(id -u) --no-pager "
             f"--grep='node {name} (nodeagent|netd) dial failed'"
         )
 

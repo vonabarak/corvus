@@ -21,6 +21,11 @@ from corvus_admin.runner import Runner, RunnerError, RunResult
 
 from .ssh import NodeShell
 
+USER_SYSTEMCTL = (
+    "env XDG_RUNTIME_DIR=/run/user/$(id -u) "
+    "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus systemctl --user"
+)
+
 
 class NodeShellRunner(Runner):
     """``Runner`` implementation that pipes every operation through
@@ -61,26 +66,11 @@ class NodeShellRunner(Runner):
         without worrying about quoting, and keeps key files
         intact even when OpenSSL writes 8-bit PEM.
 
-        Owner is forced to ``corvus:corvus`` because every
-        Corvus service in the test image runs as that user (see the
-        systemd assets for gentoo-rescue's ``corvus-test-node-base``) — a
-        naïve ``sudo install`` would leave the file owned by
-        ``root:root`` and the daemon couldn't read its own
-        0600-mode private key. The matching gap in
-        :class:`corvus_admin.runner.SshRunner` is owed but not
-        fatal for the production system-service path because
-        ``corvus-netd`` is the only system service today and it
-        runs as root.
-
-        ``sudo=False`` is accepted to satisfy the base-class
-        contract; the harness still installs through ``sudo``
-        because the test image only grants the ``corvus`` user
-        write access to ``/tmp``.
+        Privileged copies retain the existing corvus ownership.
         """
-
-        del sudo  # always sudo through to /etc/corvus/* on the test node
         if not isinstance(remote_path, str) or not remote_path:
             raise ValueError(f"invalid remote_path {remote_path!r}")
+        remote_path = self._expand_home(remote_path)
         encoded = base64.b64encode(data).decode("ascii")
         staging = f"/tmp/corvus-admin.{self._shell.cid}.{_safe_basename(remote_path)}"
         decode_cmd = f"set -e; printf '%s' {shlex.quote(encoded)} | base64 -d > {shlex.quote(staging)}"
@@ -89,16 +79,13 @@ class NodeShellRunner(Runner):
             self.run(
                 [
                     "install",
-                    "-o",
-                    "corvus",
-                    "-g",
-                    "corvus",
+                    *(["-o", "corvus", "-g", "corvus"] if sudo else []),
                     "-m",
                     oct(mode)[2:],
                     staging,
                     remote_path,
                 ],
-                sudo=True,
+                sudo=sudo,
                 check=True,
             )
         finally:
@@ -124,7 +111,10 @@ class NodeShellRunner(Runner):
         exit; the caller decides.
         """
 
-        cmd_str = shlex.join(argv)
+        if argv[:2] == ["systemctl", "--user"] and not sudo:
+            cmd_str = USER_SYSTEMCTL + " " + shlex.join(argv[2:])
+        else:
+            cmd_str = shlex.join(argv)
         if sudo:
             cmd_str = "sudo -n " + cmd_str
         proc = self._shell.run(cmd_str, check=False)
@@ -170,9 +160,21 @@ class NodeShellRunner(Runner):
         translation match the rest of the Runner surface."""
 
         self.run(
-            ["install", "-d", "-m", oct(mode)[2:], path],
+            ["install", "-d", "-m", oct(mode)[2:], self._expand_home(path)],
             sudo=sudo,
         )
+
+    @property
+    def home(self) -> str:
+        if not hasattr(self, "_guest_home"):
+            home = self._shell.run('printf %s "$HOME"').stdout.decode().strip()
+            if not home.startswith("/"):
+                raise RunnerError("Cannot resolve guest home directory")
+            self._guest_home = home
+        return self._guest_home
+
+    def _expand_home(self, path: str) -> str:
+        return self.home + path[1:] if path.startswith("~/") else path
 
     def which(self, name: str) -> str | None:
         """Resolve *name* on the test node's $PATH. The test image

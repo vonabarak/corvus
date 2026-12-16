@@ -323,7 +323,7 @@ class TestDhcpBootBenchmark(SingleNodeCase):
                     )
 
         journal = self.node.run(
-            "journalctl -u corvus-nodeagent -o json --no-pager"
+            "sudo -n journalctl _SYSTEMD_USER_UNIT=corvus-nodeagent.service _UID=$(id -u) -o json --no-pager"
         ).stdout
         for entry_line in journal.splitlines():
             entry = json.loads(entry_line)

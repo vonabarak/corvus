@@ -18,7 +18,7 @@ from corvus_test_harness.ssh import HOST_TEST_KEY_PATH, NodeShell
 
 FIXTURES = Path(__file__).resolve().parents[2] / "test" / "fixtures" / "database"
 DATABASE = "corvus_migration_test"
-SQLITE_PATH = "/var/lib/corvus/migration-test.db"
+SQLITE_PATH = "/home/corvus/.local/share/corvus/migration-test.db"
 
 
 class DatabaseMigrationCase(SingleNodeCase):
@@ -35,7 +35,7 @@ class DatabaseMigrationCase(SingleNodeCase):
         if self.node._client is not None:
             self.node._client.close()
             self.node._client = None
-        self.node.run("sudo systemctl stop corvus.service")
+        self.node.user_systemctl("stop corvus.service")
 
     _database: SqliteDatabase | None = None
 
@@ -105,26 +105,26 @@ class DatabaseMigrationCase(SingleNodeCase):
             f"ExecStart=/opt/corvus/bin/corvus --host 0.0.0.0 --port 9876 --database {database} --log-level debug\n"
             f"Restart=no\n"
         )
-        self.node.run("sudo mkdir -p /etc/systemd/system/corvus.service.d")
+        self.node.run("mkdir -p ~/.config/systemd/user/corvus.service.d")
         self.node.run(
             "printf %s "
             + shlex.quote(unit)
-            + " | sudo tee /etc/systemd/system/corvus.service.d/migration-test.conf >/dev/null"
+            + " | tee ~/.config/systemd/user/corvus.service.d/migration-test.conf >/dev/null"
         )
-        self.node.run("sudo systemctl daemon-reload")
+        self.node.user_systemctl("daemon-reload")
 
     def _start(self) -> None:
-        self.node.run("sudo systemctl reset-failed corvus.service")
-        self.node.run("sudo systemctl start corvus.service")
+        self.node.user_systemctl("reset-failed corvus.service")
+        self.node.user_systemctl("start corvus.service")
 
     def _logs(self) -> str:
         invocation = (
-            self.node.run("systemctl show corvus.service -p InvocationID --value")
+            self.node.user_systemctl("show corvus.service -p InvocationID --value")
             .stdout.decode()
             .strip()
         )
         return self.node.run(
-            "sudo journalctl --no-pager -o cat _SYSTEMD_INVOCATION_ID="
+            "sudo -n journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=corvus.service _UID=$(id -u) _SYSTEMD_INVOCATION_ID="
             + shlex.quote(invocation)
         ).stdout.decode()
 
@@ -248,7 +248,7 @@ class DatabaseMigrationCase(SingleNodeCase):
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             state = (
-                self.node.run("systemctl show corvus.service -p ActiveState --value")
+                self.node.user_systemctl("show corvus.service -p ActiveState --value")
                 .stdout.decode()
                 .strip()
             )
@@ -258,7 +258,7 @@ class DatabaseMigrationCase(SingleNodeCase):
         else:
             pytest.fail("daemon did not fail after a required migration was retired")
         assert (
-            self.node.run("systemctl show corvus.service -p ExecMainStatus --value")
+            self.node.user_systemctl("show corvus.service -p ExecMainStatus --value")
             .stdout.decode()
             .strip()
             == "1"

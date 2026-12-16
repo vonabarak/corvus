@@ -51,6 +51,7 @@ from .host_binary import REPO_ROOT, HostBinary
 from .images import ImageReady
 from .inner import open_client
 from .outer import Crv, CrvError
+from .runner import USER_SYSTEMCTL
 from .ssh import HOST_TEST_KEY_PATH, NodeShell
 from .transport import VsockTcpRelay
 
@@ -205,6 +206,20 @@ class TestNode:
         return NodeShell(cid=self.cid, user=user, key_path=HOST_TEST_KEY_PATH).run(
             command, timeout_sec=timeout_sec, check=check
         )
+
+    def user_systemctl(
+        self, arguments: str, *, check: bool = True
+    ) -> subprocess.CompletedProcess[bytes]:
+        """Run systemctl against the corvus user manager over SSH."""
+        return self.run(f"{USER_SYSTEMCTL} {arguments}", check=check)
+
+    def service_systemctl(
+        self, unit: str, arguments: str, *, check: bool = True
+    ) -> subprocess.CompletedProcess[bytes]:
+        command = f"{arguments} {unit}"
+        if unit.removesuffix(".service") == "corvus-netd":
+            return self.run(f"sudo -n systemctl {command}", check=check)
+        return self.user_systemctl(command, check=check)
 
 
 class Topology:
@@ -613,9 +628,8 @@ class Topology:
         # Sanity-check that apply persisted what we asked for.
         # A silently-empty drives / net_ifs / sharedDirs list means the
         # YAML structure was wrong and apply succeeded vacuously; the
-        # node would otherwise boot without a Corvus binary mount and
-        # the systemd corvus.service `RequiresMountsFor` check would
-        # fail without a hint. Fail loudly here instead.
+        # node would otherwise boot without the mount that provides
+        # the Corvus service executables. Fail loudly here instead.
         # NB: `crv vm show` deliberately omits sharedDirs (the
         # protocol-side VmDetails record doesn't carry them), so we
         # query `crv shared-dir list` separately.

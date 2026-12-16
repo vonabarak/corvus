@@ -28,7 +28,7 @@ from pathlib import Path
 
 from corvus_admin import ca, deploy, store
 
-from .runner import NodeShellRunner
+from .runner import USER_SYSTEMCTL, NodeShellRunner
 from .ssh import NodeShell
 
 # systemd unit names match the production install (see
@@ -38,6 +38,7 @@ from .ssh import NodeShell
 DAEMON_UNIT = "corvus.service"
 NODE_AGENT_UNIT = "corvus-nodeagent.service"
 NETD_UNIT = "corvus-netd.service"
+SQLITE_PATH = "/home/corvus/.local/share/corvus/corvus.db"
 
 
 @dataclass
@@ -138,48 +139,35 @@ def deploy_full_stack(
     per-VM subdir under it so the cert trio can live alongside
     the other test artefacts for that class.
 
-    All three deploys go through the **same**
-    :class:`NodeShellRunner`. The runner's ``label`` flows into
+    All three deploys use the same :class:`NodeShellRunner` label.
+    The label flows into
     the admin-store index's ``deployed_to`` column so
     ``corvus-admin list`` / future renew can see where each cert
     landed.
     """
 
+    deploy_agents_only(ca_ctx, shell, node_name=node_name, node_ip=node_ip)
     runner = NodeShellRunner(shell, label=f"vsock:{node_name}")
-    # Defensive: in case the previous test run left units in
-    # StartLimit hold (a typical first-boot symptom before all
-    # certs are in place), clear that state up front so the
-    # enable --now calls below see a clean slate.
-    _reset_failed(runner, DAEMON_UNIT, NODE_AGENT_UNIT, NETD_UNIT)
-    # Deploy in dependency order — netd first, then nodeagent,
-    # then the daemon. ``corvus.service`` Wants both agents, so
-    # enabling the daemon early would trigger systemd to start
-    # the agents *before* their certs are in place, crash-loop
-    # them, and hit StartLimitBurst within 10s. By ordering
-    # netd → nodeagent → daemon, each unit has its cert when
-    # systemd tries to start it.
-    deploy.deploy_netd(
-        ca_ctx.store,
-        runner,
-        name=node_name,
-        ip=node_ip,
-        user_service=False,
-        install_unit=False,
-    )
-    deploy.deploy_node(
-        ca_ctx.store,
-        runner,
-        name=node_name,
-        ip=node_ip,
-        user_service=False,
-        install_unit=False,
+    # Tests exercise the shutdown RPC and expect a clean exit to stay stopped.
+    dropin = f"~/.config/systemd/user/{DAEMON_UNIT}.d"
+    runner.mkdir_p(dropin)
+    runner.copy_bytes(
+        (
+            b'[Service]\n'
+            b'Restart=on-failure\n'
+        ),
+        f"{dropin}/integration-test.conf",
+        mode=0o644,
+        sudo=False,
     )
     deploy.deploy_daemon(
         ca_ctx.store,
         runner,
         listen_ip=node_ip,
-        user_service=False,
-        install_unit=False,
+        user_service=True,
+        binary_path="/opt/corvus/bin/corvus",
+        database=SQLITE_PATH,
+        log_level="debug",
     )
     return _write_host_cert_dir(ca_ctx, host_cert_root, node_name)
 
@@ -202,7 +190,28 @@ def deploy_agents_only(
     """
 
     runner = NodeShellRunner(shell, label=f"vsock:{node_name}")
-    _reset_failed(runner, NODE_AGENT_UNIT, NETD_UNIT)
+    shell.run("systemctl is-active --quiet opt-corvus-bin.mount")
+    # Deployment and test probes can exceed the generator's 50 SSH
+    # connections per 30 seconds on this disposable node.
+    shell.run(
+        "\n".join(
+            (
+                "set -e",
+                "dropin=/run/systemd/system/sshd-vsock.socket.d",
+                'sudo -n mkdir -p "$dropin"',
+                "printf '%s\\n' '[Socket]' 'PollLimitIntervalSec=0' |",
+                '    sudo -n tee "$dropin/integration-test.conf" >/dev/null',
+                "sudo -n systemctl daemon-reload",
+                "sudo -n systemctl restart sshd-vsock.socket",
+                "sudo -n loginctl enable-linger corvus",
+            )
+        )
+    )
+    shell.run(
+        f"timeout 30s sh -c 'until {USER_SYSTEMCTL} show-environment "
+        ">/dev/null; do sleep 0.1; done'"
+    )
+    _reset_failed(runner, NETD_UNIT)
     # netd first; nodeagent has no Wants on netd but ordering by
     # dependency keeps both deploy paths symmetric.
     deploy.deploy_netd(
@@ -218,8 +227,9 @@ def deploy_agents_only(
         runner,
         name=node_name,
         ip=node_ip,
-        user_service=False,
-        install_unit=False,
+        user_service=True,
+        binary_path="/opt/corvus/bin/corvus-nodeagent",
+        log_level="debug",
     )
 
 
@@ -228,18 +238,7 @@ def deploy_agents_only(
 
 
 def _reset_failed(runner: NodeShellRunner, *units: str) -> None:
-    """``systemctl reset-failed`` for *units*. No-ops cleanly when
-    a unit isn't actually in the failed state. We do this before
-    the first enable in a deploy pass because ``corvus.service``
-    Wants both agents — even with the units installed-but-not-
-    enabled at image-bake time, an earlier deploy iteration that
-    crashed could have left ``corvus-netd.service`` in StartLimit
-    hold, and ``enable --now`` refuses to honour the start with
-    a 'attempted too often' error in that case.
-    """
-
-    if not units:
-        return
+    """Allow the existing system unit to start after a failed attempt."""
     runner.run(
         ["systemctl", "reset-failed", *units],
         sudo=True,

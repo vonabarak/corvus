@@ -24,7 +24,7 @@ class TestStatusSubscriptionRecovery(SingleNodeCase):
 
     def _service_identity(self, service: str) -> str:
         return (
-            self.node.run(f"systemctl show {service} -p MainPID -p InvocationID")
+            self.node.service_systemctl(service, "show -p MainPID -p InvocationID")
             .stdout.decode()
             .strip()
         )
@@ -34,7 +34,7 @@ class TestStatusSubscriptionRecovery(SingleNodeCase):
             daemon_identity = self._service_identity("corvus.service")
             agent_identity = self._service_identity("corvus-nodeagent.service")
             daemon_pid = int(
-                self.node.run("systemctl show corvus.service -p MainPID --value")
+                self.node.user_systemctl("show corvus.service -p MainPID --value")
                 .stdout.decode()
                 .strip()
             )
@@ -56,10 +56,10 @@ class TestStatusSubscriptionRecovery(SingleNodeCase):
             )
             baseline = healthcheck()
             cursor_output = self.node.run(
-                "sudo journalctl -u corvus-nodeagent.service -n 0 --show-cursor --no-pager"
+                "sudo -n journalctl _SYSTEMD_USER_UNIT=corvus-nodeagent.service _UID=$(id -u) -n 0 --show-cursor --no-pager"
             ).stdout.decode()
             cursor = cursor_output.split("-- cursor: ", 1)[1].strip()
-            journal = f"sudo journalctl -u corvus-nodeagent.service --no-pager --after-cursor={shlex.quote(cursor)}"
+            journal = f"sudo -n journalctl _SYSTEMD_USER_UNIT=corvus-nodeagent.service _UID=$(id -u) --no-pager --after-cursor={shlex.quote(cursor)}"
             try:
                 self.node.run(f"sudo kill -STOP {daemon_pid}")
                 self._wait(
@@ -79,7 +79,7 @@ class TestStatusSubscriptionRecovery(SingleNodeCase):
                 lambda: (
                     "subscribed to VM status push"
                     in self.node.run(
-                        f"sudo journalctl -u corvus.service --no-pager --after-cursor={shlex.quote(cursor)}"
+                        f"sudo -n journalctl _SYSTEMD_USER_UNIT=corvus.service _UID=$(id -u) --no-pager --after-cursor={shlex.quote(cursor)}"
                     ).stdout.decode()
                 ),
                 "Daemon did not restore its status subscription",

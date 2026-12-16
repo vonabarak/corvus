@@ -10,6 +10,7 @@ from types import TracebackType
 from typing import Literal, cast
 
 from ._sqlite_worker import SqliteRequest, SqlValue
+from .component_deploy import SQLITE_PATH
 from .runner import NodeShellRunner
 from .ssh import HOST_TEST_KEY_PATH, NodeShell
 from .topology import TestNode
@@ -22,7 +23,7 @@ class SqliteDatabase:
     the database itself is never copied, removed, or created implicitly.
     """
 
-    def __init__(self, node: TestNode, path: str = "/var/lib/corvus/corvus.db") -> None:
+    def __init__(self, node: TestNode, path: str = SQLITE_PATH) -> None:
         self.node = node
         self.path = path
         self._directory: str | None = None

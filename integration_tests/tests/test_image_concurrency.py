@@ -311,7 +311,7 @@ class TestImageConcurrency(SingleNodeCase):
                 ) as build:
                     cursor = (
                         self.node.run(
-                            "sudo journalctl -u corvus.service -n 0 --show-cursor --no-pager"
+                            "sudo -n journalctl _SYSTEMD_USER_UNIT=corvus.service _UID=$(id -u) -n 0 --show-cursor --no-pager"
                         )
                         .stdout.decode()
                         .split("-- cursor: ", 1)[1]
@@ -354,7 +354,7 @@ class TestImageConcurrency(SingleNodeCase):
                         "Long provisioner blocked node status snapshots"
                     )
                     journal = self.node.run(
-                        f"sudo journalctl -u corvus.service --no-pager --after-cursor={shlex.quote(cursor)}"
+                        f"sudo -n journalctl _SYSTEMD_USER_UNIT=corvus.service _UID=$(id -u) --no-pager --after-cursor={shlex.quote(cursor)}"
                     ).stdout.decode()
                     assert "no processed VM status snapshot" not in journal, (
                         "Busy guest agent triggered a status subscription reconnect"

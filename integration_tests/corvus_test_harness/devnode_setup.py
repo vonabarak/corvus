@@ -29,28 +29,6 @@ from .runner import NodeShellRunner
 from .ssh import HOST_TEST_KEY_PATH, NodeShell
 
 
-class DevRunner(NodeShellRunner):
-    """Expand user-service paths on the guest before the harness runner quotes them."""
-
-    def __init__(self, shell: NodeShell) -> None:
-        super().__init__(shell)
-        result = shell.run('printf %s "$HOME"')
-        self.home = result.stdout.decode().strip()
-        if not self.home.startswith("/"):
-            raise RuntimeError("Cannot resolve guest home directory")
-
-    def expand(self, path: str) -> str:
-        return self.home + path[1:] if path.startswith("~/") else path
-
-    def mkdir_p(self, path: str, *, mode: int = 0o755, sudo: bool = False) -> None:
-        super().mkdir_p(self.expand(path), mode=mode, sudo=sudo)
-
-    def copy_bytes(
-        self, data: bytes, remote_path: str, *, mode: int, sudo: bool = True
-    ) -> None:
-        super().copy_bytes(data, self.expand(remote_path), mode=mode, sudo=sudo)
-
-
 def configured_backend(exec_start: str) -> str:
     import re
 
@@ -173,7 +151,7 @@ def setup(vm: str, ssh_key: Path, database: str) -> None:
                     f"setup: reusing {database} configuration; host certificates: {certs}"
                 )
                 return
-        runner = DevRunner(shell)
+        runner = NodeShellRunner(shell)
         if database == "postgresql":
             shell.run("psql postgresql:///corvus -v ON_ERROR_STOP=1 -c 'SELECT 1'")
             database_value = "postgresql:///corvus"

@@ -1,8 +1,8 @@
 """The daemon, nodeagent, and netd must survive each other's restarts.
 
-Three system services run on a single node: ``corvus.service``
-(daemon), ``corvus-nodeagent.service`` (per-host VM agent), and
-``corvus-netd.service`` (privileged network agent). They talk to
+On a single node, ``corvus.service`` (daemon) and
+``corvus-nodeagent.service`` (per-host VM agent) run as user services.
+``corvus-netd.service`` (privileged network agent) runs as a system service. They talk to
 each other over TCP loopback with mTLS — but the listeners come
 up in essentially arbitrary order across reboots and during
 operator-driven restarts. The system has to tolerate that:
@@ -25,8 +25,7 @@ only the agent was supposed to be restarting.
 
 Strategy:
 
-* Standard ``SingleNodeCase`` harness: daemon + nodeagent + netd
-  already deployed as system services on a single VM.
+* The standard ``SingleNodeCase`` harness deploys all three units on a single VM.
 * For each unit (and a couple of compound variants), restart it
   via ``systemctl restart``, then re-open a fresh pycapnp
   ``Client`` and verify ``status()`` answers. The fresh open is
@@ -46,14 +45,10 @@ import time
 import pytest
 from corvus_client.exceptions import GuestAgentError
 from corvus_test_harness import SingleNodeCase, Vm, VmSsh
+from corvus_test_harness.component_deploy import DAEMON_UNIT, NETD_UNIT, NODE_AGENT_UNIT
 from corvus_test_harness.vm import _NetIfOptions
 
 pytestmark = pytest.mark.timeout(300)
-
-# Production unit names — see component_deploy.DAEMON_UNIT etc.
-DAEMON_UNIT = "corvus.service"
-NODE_AGENT_UNIT = "corvus-nodeagent.service"
-NETD_UNIT = "corvus-netd.service"
 
 # After a restart, give systemd a moment to bring the unit back
 # before we make assertions against it. This is NOT the daemon's
@@ -80,14 +75,15 @@ class TestComponentRestart(SingleNodeCase):
         the bug we hunt is downstream of this, so an unhealthy
         restart is a setup failure, not a real defect."""
 
-        self.node.run(f"sudo systemctl restart {unit}", check=True)
+        self.node.service_systemctl(unit, "restart", check=True)
         # Brief settle: ``systemctl restart`` returns once systemd
         # has re-queued the unit, not once ``ExecStart`` succeeded.
         time.sleep(SYSTEMD_SETTLE_SEC)
         deadline = time.monotonic() + 15.0
         while time.monotonic() < deadline:
-            r = self.node.run(
-                f"systemctl is-active {unit}",
+            r = self.node.service_systemctl(
+                unit,
+                "is-active",
                 check=False,
             )
             if r.stdout.decode().strip() == "active":
@@ -102,10 +98,10 @@ class TestComponentRestart(SingleNodeCase):
         it active. Kept separate from ``_restart`` because the graceful
         shutdown test must prove the unit was actually inactive first."""
 
-        self.node.run(f"sudo systemctl start {unit}", check=True)
+        self.node.service_systemctl(unit, "start", check=True)
         deadline = time.monotonic() + 15.0
         while time.monotonic() < deadline:
-            result = self.node.run(f"systemctl is-active {unit}", check=False)
+            result = self.node.service_systemctl(unit, "is-active", check=False)
             if result.stdout.decode().strip() == "active":
                 return
             time.sleep(0.5)
@@ -121,7 +117,7 @@ class TestComponentRestart(SingleNodeCase):
         the original PID)."""
 
         return (
-            self.node.run(f"systemctl show -p MainPID --value {unit}")
+            self.node.service_systemctl(unit, "show -p MainPID --value")
             .stdout.decode()
             .strip()
         )
@@ -363,7 +359,9 @@ class TestComponentRestart(SingleNodeCase):
                 daemon_state = ""
                 while time.monotonic() < deadline:
                     daemon_state = (
-                        self.node.run(f"systemctl is-active {DAEMON_UNIT}", check=False)
+                        self.node.service_systemctl(
+                            DAEMON_UNIT, "is-active", check=False
+                        )
                         .stdout.decode()
                         .strip()
                     )

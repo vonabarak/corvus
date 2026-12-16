@@ -274,7 +274,7 @@ class TestBuildUpdate(SingleNodeCase):
 
             self.client.close()
             self.node._client = None
-            self.node.run("sudo systemctl restart corvus.service")
+            self.node.user_systemctl("restart corvus.service")
             repaired, events = self._run(pipeline())
             assert repaired[first] == completed_first
             assert repaired[second] != initial[second]
@@ -362,7 +362,7 @@ class TestBuildUpdate(SingleNodeCase):
             )
             self.client.close()
             self.node._client = None
-            self.node.run("sudo systemctl restart corvus.service")
+            self.node.user_systemctl("restart corvus.service")
             same, events = run()
             assert same == initial
             self._assert_skipped(events, 2)

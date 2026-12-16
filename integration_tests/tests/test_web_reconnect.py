@@ -48,18 +48,18 @@ class TestWebReconnect(SingleNodeCase):
         """HTTP listens while offline, then REST and metrics recover in place."""
         self._drop_client()
         try:
-            self.node.run("sudo systemctl stop corvus.service")
+            self.node.user_systemctl("stop corvus.service")
             with WebGateway(self.node, wait_for_daemon=False) as web:
                 pid = web.pid
                 assert _status(web, "/api/status") == 502
                 assert _status(web, "/metrics") == 503
-                self.node.run("sudo systemctl start corvus.service")
+                self.node.user_systemctl("start corvus.service")
                 _wait(lambda: _status(web, "/api/status") == 200)
                 _wait(lambda: _status(web, "/metrics") == 200)
                 assert web.pid == pid
                 _wait(lambda: "corvus_node_memory_total_bytes{" in web.get("/metrics"))
         finally:
-            self.node.run("sudo systemctl start corvus.service")
+            self.node.user_systemctl("start corvus.service")
 
     def test_outage_expiry_and_repeated_recovery(self) -> None:
         """A live VM survives an outage; stale scrapes fail and fresh data returns.
@@ -83,8 +83,8 @@ class TestWebReconnect(SingleNodeCase):
                 )
 
             _wait(has_sample)
-            agent_pid = self.node.run(
-                "systemctl show -p MainPID --value corvus-nodeagent.service"
+            agent_pid = self.node.user_systemctl(
+                "show -p MainPID --value corvus-nodeagent.service"
             ).stdout
             try:
                 with ws_connect(
@@ -92,7 +92,7 @@ class TestWebReconnect(SingleNodeCase):
                 ) as ws:
                     ws.recv(timeout=30)
                     self._drop_client()
-                    self.node.run("sudo systemctl stop corvus.service")
+                    self.node.user_systemctl("stop corvus.service")
                     _wait(lambda: _status(web, "/api/status") == 502, timeout=15)
                     assert _status(web, "/metrics") == 200
                     deadline = time.monotonic() + 15
@@ -110,7 +110,7 @@ class TestWebReconnect(SingleNodeCase):
                 _wait(lambda: _status(web, "/metrics") == 503, timeout=75)
                 assert web.pid == pid
             finally:
-                self.node.run("sudo systemctl start corvus.service")
+                self.node.user_systemctl("start corvus.service")
                 _wait(lambda: _status(web, "/api/status") == 200)
                 vm.client = self.client
                 vm.cap = self.client.vms.get(vm_id)
@@ -121,7 +121,7 @@ class TestWebReconnect(SingleNodeCase):
             )
             self._drop_client()
             try:
-                self.node.run("sudo systemctl restart corvus.service")
+                self.node.user_systemctl("restart corvus.service")
                 _wait(lambda: _status(web, "/api/status") == 200)
                 with ws_connect(
                     web.ws_url(f"/api/vms/{vm_id}/stats/ws"), open_timeout=10
@@ -129,14 +129,14 @@ class TestWebReconnect(SingleNodeCase):
                     ws.recv(timeout=30)
                 _wait(has_sample)
             finally:
-                self.node.run("sudo systemctl start corvus.service")
+                self.node.user_systemctl("start corvus.service")
                 _wait(lambda: _status(web, "/api/status") == 200)
                 vm.client = self.client
                 vm.cap = self.client.vms.get(vm_id)
             assert web.pid == pid
             assert (
-                self.node.run(
-                    "systemctl show -p MainPID --value corvus-nodeagent.service"
+                self.node.user_systemctl(
+                    "show -p MainPID --value corvus-nodeagent.service"
                 ).stdout
                 == agent_pid
             )

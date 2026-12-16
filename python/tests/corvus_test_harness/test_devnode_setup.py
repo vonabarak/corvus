@@ -14,6 +14,7 @@ from corvus_admin import deploy
 from corvus_test_harness import devnode_setup as setup
 from corvus_test_harness import host_access as access
 from corvus_test_harness.outer import Crv, JsonObject
+from corvus_test_harness.runner import NodeShellRunner
 
 
 @pytest.fixture
@@ -58,7 +59,7 @@ def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamesp
     monkeypatch.setattr(setup, "NodeShell", lambda **kwargs: shell)
     runner = MagicMock()
     runner.home = "/home/corvus"
-    monkeypatch.setattr(setup, "DevRunner", lambda shell: runner)
+    monkeypatch.setattr(setup, "NodeShellRunner", lambda shell: runner)
     verification = MagicMock()
     monkeypatch.setattr(setup, "verify", verification)
     order: list[str] = []
@@ -189,7 +190,7 @@ def test_guest_ca_mismatch(environment: SimpleNamespace) -> None:
 def test_runner_resolves_guest_home() -> None:
     shell = MagicMock()
     shell.run.return_value = subprocess.CompletedProcess([], 0, b"/home/corvus", b"")
-    runner = setup.DevRunner(shell)
+    runner = NodeShellRunner(shell)
     runner.mkdir_p("~/.config/systemd/user")
     runner.copy_bytes(
         b"unit", "~/.config/systemd/user/corvus.service", mode=0o644, sudo=False
@@ -197,6 +198,7 @@ def test_runner_resolves_guest_home() -> None:
     commands = [call.args[0] for call in shell.run.call_args_list]
     assert any("/home/corvus/.config/systemd/user" in command for command in commands)
     assert not any("'~/" in command for command in commands)
+    assert not any(command.startswith("sudo") for command in commands)
 
 
 def test_manual_guest_credentials_are_not_overwritten(

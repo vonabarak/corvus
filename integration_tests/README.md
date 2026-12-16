@@ -214,9 +214,12 @@ Networking tests drive a `corvus-netd` instance with `CAP_NET_ADMIN`; the netd
 smoke path launches it through `systemd-run` on the test node and tunnels
 Cap'n Proto over SSH so pytest itself stays unprivileged.
 
-The standard test-node image's service units specify `--log-level debug`.
+The harness starts the daemon and nodeagent as `corvus` user services and
+uses the image's root system service for netd. All three run at debug log level.
 `CORVUS_TEST_LOG_LEVEL` is not used by the harness. Admin/quickstart tests can
 install their own service units with different log levels.
+The harness disables the generated VSOCK SSH socket's poll rate limit on
+disposable nodes so bursts of deployment and test connections can complete.
 
 The harness automatically exports service journals at the end of every class,
 including passing classes and partial setup failures, before closing clients
@@ -361,7 +364,7 @@ with SqliteDatabase(self.node) as database:
     )
 ```
 
-The default path is `/var/lib/corvus/corvus.db`; pass another path for isolated
+The default path is `/home/corvus/.local/share/corvus/corvus.db`; pass another path for isolated
 fixtures. `query` opens a read-only connection and returns rows as lists of
 strings, integers, floats, or `None`. `execute` commits one parameterized
 statement; `execute_script` commits a script as one transaction. Both write
@@ -439,7 +442,7 @@ Preferred helper, using the node's outer managed-network IP:
 ```sh
 scripts/ssh-it corvus-it-TestVmLifecycle-a1b2c3d4-single
 scripts/ssh-it corvus-it-TestVmLifecycle-a1b2c3d4-single \
-  sudo journalctl -u corvus.service --no-pager -n 300
+  sudo journalctl _SYSTEMD_USER_UNIT=corvus.service --no-pager -n 300
 ```
 
 Manual VSOCK SSH, useful when DHCP/IP reporting is broken:
@@ -493,22 +496,23 @@ them explicitly with `install_node_client_certs`; otherwise prefer `crv-it`.
 Daemon and agents:
 
 ```sh
-scripts/ssh-it <node> sudo journalctl -u corvus.service --no-pager -n 300
-scripts/ssh-it <node> sudo journalctl -u corvus-nodeagent.service --no-pager -n 300
+scripts/ssh-it <node> sudo journalctl _SYSTEMD_USER_UNIT=corvus.service --no-pager -n 300
+scripts/ssh-it <node> sudo journalctl _SYSTEMD_USER_UNIT=corvus-nodeagent.service --no-pager -n 300
 scripts/ssh-it <node> sudo journalctl -u corvus-netd.service --no-pager -n 300
 ```
 
 Follow logs live:
 
 ```sh
-scripts/ssh-it <node> sudo journalctl -u corvus.service -f
+scripts/ssh-it <node> sudo journalctl _SYSTEMD_USER_UNIT=corvus.service -f
 ```
 
 Boot and system state:
 
 ```sh
 scripts/ssh-it <node> sudo journalctl -b --no-pager
-scripts/ssh-it <node> systemctl status corvus corvus-nodeagent corvus-netd
+scripts/ssh-it <node> systemctl --user status corvus corvus-nodeagent
+scripts/ssh-it <node> systemctl status corvus-netd
 scripts/ssh-it <node> ip addr
 scripts/ssh-it <node> ss -ltnp
 scripts/ssh-it <node> mount
