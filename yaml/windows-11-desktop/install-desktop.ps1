@@ -5,10 +5,22 @@ New-Item -ItemType Directory -Path $logDir, $downloadDir -Force | Out-Null
 $manifest = [System.Collections.Generic.List[object]]::new()
 Start-Transcript -Path (Join-Path $logDir 'install.log') -Force | Out-Null
 
+function Get-VendorResponse($uri, $outFile = '') {
+    try {
+        if ($outFile) {
+            Invoke-WebRequest -UseBasicParsing -Uri $uri -TimeoutSec 120 -OutFile $outFile -PassThru
+        } else {
+            Invoke-WebRequest -UseBasicParsing -Uri $uri -TimeoutSec 120
+        }
+    } catch {
+        throw "Request to $uri failed: $($_.Exception.Message)"
+    }
+}
+
 function Get-Installer($name, $uri, $filename, $expectedHash = '') {
     $destination = Join-Path $downloadDir $filename
     Write-Output "Downloading $name from $uri" | Out-Host
-    $response = Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $destination -PassThru
+    $response = Get-VendorResponse $uri $destination
     $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
     if ($expectedHash -and $hash -ne $expectedHash) { throw "$name SHA256 mismatch" }
     $manifest.Add([ordered]@{
@@ -29,7 +41,7 @@ function Install-Msi($name, $path, $properties) {
 }
 
 function Install-TotalCommander {
-    $tcPage = (Invoke-WebRequest -UseBasicParsing 'https://www.ghisler.com/download.htm').Content
+    $tcPage = (Get-VendorResponse 'https://www.ghisler.com/download.htm').Content
     $tcMatch = [regex]::Match($tcPage, 'href="(https://totalcommander\.ch/[0-9]+/tcmd[0-9]+x64\.exe)"', 'IgnoreCase')
     if (-not $tcMatch.Success) { throw 'Cannot resolve stable Total Commander x64 installer' }
     $tc = Get-Installer 'Total Commander' $tcMatch.Groups[1].Value 'totalcommander.exe'
@@ -55,12 +67,12 @@ function Install-Firefox {
 }
 
 function Install-PdfXChangeEditor {
-    $pdfPage = (Invoke-WebRequest -UseBasicParsing 'https://www.pdf-xchange.com/product/pdf-xchange-editor').Content
+    $pdfPage = (Get-VendorResponse 'https://www.pdf-xchange.com/product/pdf-xchange-editor').Content
     # The first x64 dropdown belongs to Editor, before the Editor Plus dropdown.
     $pdfMatch = [regex]::Match($pdfPage, '<a\b[^>]*data-defaultfor64bit="1"[^>]*href="([^"]+)"', 'IgnoreCase')
     if (-not $pdfMatch.Success) { throw 'Cannot resolve PDF-XChange Editor x64 MSI landing page' }
     $landingUri = [Uri]::new([Uri]'https://www.pdf-xchange.com', [Net.WebUtility]::HtmlDecode($pdfMatch.Groups[1].Value))
-    $landingPage = (Invoke-WebRequest -UseBasicParsing $landingUri.AbsoluteUri).Content
+    $landingPage = (Get-VendorResponse $landingUri.AbsoluteUri).Content
     $msiMatch = [regex]::Match($landingPage, 'href="(https://www\.pdf-xchange\.com/downloads/[^"?]+\.x64\.msi[^" ]*)"', 'IgnoreCase')
     if (-not $msiMatch.Success) { throw 'Cannot resolve PDF-XChange Editor MSI download' }
     $hashMatch = [regex]::Match($landingPage, 'class="checksum-value">([a-f0-9]{64})<', 'IgnoreCase')
@@ -69,17 +81,17 @@ function Install-PdfXChangeEditor {
 }
 
 function Install-SDelete {
-    $zip = Get-Installer 'SDelete' 'https://download.sysinternals.com/files/SDelete.zip' 'sdelete.zip'
+    $exe = Get-Installer 'SDelete' 'https://live.sysinternals.com/tools/sdelete64.exe' 'sdelete64.exe'
     $directory = 'C:\Program Files\Sysinternals\SDelete'
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
-    Expand-Archive -LiteralPath $zip -DestinationPath $directory -Force
+    Copy-Item -LiteralPath $exe -Destination $directory -Force
 }
 
 function Install-ProcessExplorer {
-    $zip = Get-Installer 'Process Explorer' 'https://download.sysinternals.com/files/ProcessExplorer.zip' 'process-explorer.zip'
+    $exe = Get-Installer 'Process Explorer' 'https://live.sysinternals.com/tools/procexp64.exe' 'procexp64.exe'
     $peDir = 'C:\Program Files\Sysinternals\Process Explorer'
     New-Item -ItemType Directory -Path $peDir -Force | Out-Null
-    Expand-Archive -LiteralPath $zip -DestinationPath $peDir -Force
+    Copy-Item -LiteralPath $exe -Destination $peDir -Force
     $peExe = Join-Path $peDir 'procexp64.exe'
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut('C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Process Explorer.lnk')
     $shortcut.TargetPath = $peExe

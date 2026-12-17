@@ -12,6 +12,9 @@ It uses per-user configuration and has no installer-created uninstall entry.
 
 SDelete is also installed under `C:\Program Files\Sysinternals\SDelete`, with
 its download hash and executable version recorded alongside the applications.
+The recipe fetches the x64 Process Explorer and SDelete executables directly
+from Microsoft's [Sysinternals Live](https://learn.microsoft.com/en-us/sysinternals/)
+service. Vendor requests use a 120-second timeout and report the URL on failure.
 
 ```sh
 make image IMAGE=windows-11-desktop
