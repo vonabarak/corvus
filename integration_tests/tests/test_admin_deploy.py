@@ -357,7 +357,7 @@ class TestAdminDeployAndRegister(IntegrationTestCase):
         result = _shrun(
             self.node,
             (
-                "python3 -c "
+                f"python3 -c "
                 f"'import sys, json; "
                 f'sys.path.insert(0, "/mnt/corvus/python"); '
                 f"from corvus_admin import ca, store; "
@@ -657,7 +657,7 @@ class TestAdminRemoteDeploy(IntegrationTestCase):
                 timeout_sec=180.0,
             )
             assert quickstart.returncode == 0, (
-                "controller quickstart failed:\n"
+                f"controller quickstart failed:\n"
                 f"stdout={quickstart.stdout.decode(errors='replace')}\n"
                 f"stderr={quickstart.stderr.decode(errors='replace')}"
             )
@@ -709,7 +709,7 @@ class TestAdminRemoteDeploy(IntegrationTestCase):
                     self.controller,
                     (
                         f"corvus-admin deploy {role} remote {target} "
-                        "--ca-dir $HOME/.config/corvus/admin "
+                        f"--ca-dir $HOME/.config/corvus/admin "
                         f"--ip {target} --binary-path {binary}"
                     ),
                     check=False,
@@ -751,7 +751,7 @@ class TestAdminRemoteDeploy(IntegrationTestCase):
                 timeout_sec=90.0,
             )
             assert registered.returncode == 0, (
-                "remote registration failed:\n"
+                f"remote registration failed:\n"
                 f"stdout={registered.stdout.decode(errors='replace')}\n"
                 f"stderr={registered.stderr.decode(errors='replace')}"
             )
@@ -804,16 +804,16 @@ def _configure_controller_ssh(controller: TestNode, target: str) -> None:
     encoded_key = base64.b64encode(HOST_TEST_KEY_PATH.read_bytes()).decode()
     config = (
         f"Host {target}\n"
-        "  IdentityFile ~/.ssh/corvus-it\n"
-        "  StrictHostKeyChecking no\n"
-        "  UserKnownHostsFile /dev/null\n"
+        f"  IdentityFile ~/.ssh/corvus-it\n"
+        f"  StrictHostKeyChecking no\n"
+        f"  UserKnownHostsFile /dev/null\n"
     )
     _shrun(
         controller,
         (
-            "install -d -m 700 ~/.ssh; "
+            f"install -d -m 700 ~/.ssh; "
             f"printf %s {__import__('shlex').quote(encoded_key)} | base64 -d > ~/.ssh/corvus-it; "
-            "chmod 600 ~/.ssh/corvus-it; "
+            f"chmod 600 ~/.ssh/corvus-it; "
             f"printf %s {__import__('shlex').quote(config)} > ~/.ssh/config; chmod 600 ~/.ssh/config"
         ),
     )
@@ -854,7 +854,7 @@ def _bootstrap_node(node: TestNode) -> None:
     if cp.returncode != 0:
         raise RuntimeError(
             f"source tree not visible at {SRC_MOUNT} — "
-            "did Topology(attach_source=True) succeed?"
+            f"did Topology(attach_source=True) succeed?"
         )
 
     _sys.stderr.write("[deploy-test] installing corvus into ~corvus/.local\n")
@@ -862,21 +862,21 @@ def _bootstrap_node(node: TestNode) -> None:
     _shrun(
         node,
         (
-            "rm -rf $HOME/corvus-src && "
-            "rsync -aL --relative "
-            "--exclude=.mypy_cache "
-            "--exclude=.ruff_cache "
-            "--exclude=.pytest_cache "
-            "--exclude='__pycache__' "
-            "--exclude='*.egg-info' "
+            f"rm -rf $HOME/corvus-src && "
+            f"rsync -aL --relative "
+            f"--exclude=.mypy_cache "
+            f"--exclude=.ruff_cache "
+            f"--exclude=.pytest_cache "
+            f"--exclude='__pycache__' "
+            f"--exclude='*.egg-info' "
             f"{SRC_MOUNT}/./pyproject.toml "
             f"{SRC_MOUNT}/./python/ "
             f"{SRC_MOUNT}/./schema/ "
             f"{SRC_MOUNT}/./integration_tests/corvus_test_harness/ "
-            "$HOME/corvus-src/ && "
-            "python3 -m pip install --user --quiet "
-            "--break-system-packages --no-build-isolation --no-deps "
-            "$HOME/corvus-src"
+            f"$HOME/corvus-src/ && "
+            f"python3 -m pip install --user --quiet "
+            f"--break-system-packages --no-build-isolation --no-deps "
+            f"$HOME/corvus-src"
         ),
         timeout_sec=300.0,
     )

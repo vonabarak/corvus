@@ -126,13 +126,13 @@ def resolve_test_image(crv: Crv, selector: str) -> BaseImage:
 def ensure_mounted(crv: Crv, node_name: str) -> None:
     """Ensure the host fixture share is mounted read-only inside the node."""
     script = (
-        "set -eu; "
+        f"set -eu; "
         f"mkdir -p {GUEST_BASE_IMAGES_PATH}; "
         f"mountpoint -q {GUEST_BASE_IMAGES_PATH} || "
         f"mount -t virtiofs -o ro {BASE_IMAGES_TAG} {GUEST_BASE_IMAGES_PATH}; "
         f'test "$(findmnt -n -o FSTYPE {GUEST_BASE_IMAGES_PATH})" = virtiofs; '
         f"findmnt -n -o OPTIONS {GUEST_BASE_IMAGES_PATH} | "
-        "grep -Eq '(^|,)ro(,|$)'"
+        f"grep -Eq '(^|,)ro(,|$)'"
     )
     result = crv.vm_exec(node_name, script, timeout_sec=30.0)
     if result.get("exitcode") != 0:

@@ -209,7 +209,7 @@ def deploy_agents_only(
     )
     shell.run(
         f"timeout 30s sh -c 'until {USER_SYSTEMCTL} show-environment "
-        ">/dev/null; do sleep 0.1; done'"
+        f">/dev/null; do sleep 0.1; done'"
     )
     _reset_failed(runner, NETD_UNIT)
     # netd first; nodeagent has no Wants on netd but ordering by

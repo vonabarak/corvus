@@ -18,7 +18,6 @@ Adds gap coverage absent from the pre-refactor spec:
 from __future__ import annotations
 
 import secrets
-import textwrap
 
 import pytest
 from corvus_client.exceptions import CorvusError
@@ -48,30 +47,28 @@ class TestTemplates(SingleNodeCase):
         base_disk = "corvus-test-vm:latest"
         tpl_name = f"corvus-it-tpl-{token}"
         vm_name = f"corvus-it-tpl-vm-{token}"
-        body = textwrap.dedent(
-            f"\n"
-            f"            name: {tpl_name}\n"
-            f"            description: A test template\n"
-            f"            cpuCount: 2\n"
-            f"            ram: 1024M\n"
-            f"            headless: true\n"
-            f"            guestAgent: true\n"
-            f"            cloudInit: true\n"
-            f"            cloudInitConfig:\n"
-            f"              userData:\n"
-            f"                users:\n"
-            f"                  - name: custom-user\n"
-            f'                    sudo: "ALL=(ALL) NOPASSWD:ALL"\n'
-            f"                packages:\n"
-            f"                  - curl\n"
-            f"              injectSshKeys: false\n"
-            f"            drives:\n"
-            f"              - diskImage: {base_disk}\n"
-            f"                interface: virtio\n"
-            f"                strategy: overlay\n"
-            f"                size: 1024M\n"
-            f"        "
-        ).strip()
+        body = (
+            f"name: {tpl_name}\n"
+            f"description: A test template\n"
+            f"cpuCount: 2\n"
+            f"ram: 1024M\n"
+            f"headless: true\n"
+            f"guestAgent: true\n"
+            f"cloudInit: true\n"
+            f"cloudInitConfig:\n"
+            f"  userData:\n"
+            f"    users:\n"
+            f"      - name: custom-user\n"
+            f'        sudo: "ALL=(ALL) NOPASSWD:ALL"\n'
+            f"    packages:\n"
+            f"      - curl\n"
+            f"  injectSshKeys: false\n"
+            f"drives:\n"
+            f"  - diskImage: {base_disk}\n"
+            f"    interface: virtio\n"
+            f"    strategy: overlay\n"
+            f"    size: 1024M"
+        )
 
         tpl = self.client.templates.create(body)
         try:
@@ -138,25 +135,23 @@ class TestTemplates(SingleNodeCase):
         # `Handlers/Template.hs`'s validation). Instantiation will
         # auto-create a cloud-init ISO and attach it as a drive; we
         # don't boot, just observe the wiring.
-        body = textwrap.dedent(
-            f"\n"
-            f"            name: {tpl_name}\n"
-            f"            cpuCount: 1\n"
-            f"            ram: 512M\n"
-            f"            headless: true\n"
-            f"            cloudInit: true\n"
-            f"            networkInterfaces:\n"
-            f"              - type: user\n"
-            f"            sshKeys:\n"
-            f"              - name: {key_name}\n"
-            f"            sharedDirs:\n"
-            f"              - path: /srv/from-template\n"
-            f"                tag: from-template\n"
-            f"                cache: never\n"
-            f"                readOnly: true\n"
-            f"            drives: []\n"
-            f"        "
-        ).strip()
+        body = (
+            f"name: {tpl_name}\n"
+            f"cpuCount: 1\n"
+            f"ram: 512M\n"
+            f"headless: true\n"
+            f"cloudInit: true\n"
+            f"networkInterfaces:\n"
+            f"  - type: user\n"
+            f"sshKeys:\n"
+            f"  - name: {key_name}\n"
+            f"sharedDirs:\n"
+            f"  - path: /srv/from-template\n"
+            f"    tag: from-template\n"
+            f"    cache: never\n"
+            f"    readOnly: true\n"
+            f"drives: []"
+        )
 
         key = self.client.ssh_keys.create(key_name, TEST_PUB_KEY)
         try:
@@ -256,15 +251,13 @@ class TestTemplates(SingleNodeCase):
         """A second `create()` with the same name must fail."""
         token = secrets.token_hex(4)
         name = f"corvus-it-tpl-{token}"
-        body = textwrap.dedent(
-            f"\n"
-            f"            name: {name}\n"
-            f"            cpuCount: 1\n"
-            f"            ram: 512M\n"
-            f"            headless: true\n"
-            f"            drives: []\n"
-            f"        "
-        ).strip()
+        body = (
+            f"name: {name}\n"
+            f"cpuCount: 1\n"
+            f"ram: 512M\n"
+            f"headless: true\n"
+            f"drives: []"
+        )
         tpl = self.client.templates.create(body)
         try:
             with pytest.raises(CorvusError):
@@ -296,33 +289,29 @@ class TestTemplates(SingleNodeCase):
             # ``create`` requires ``format`` + ``size`` and skips
             # ``diskImage``; the other three require the base.
             if strategy == "create":
-                body = textwrap.dedent(
-                    f"\n"
-                    f"                    name: {tpl_name}\n"
-                    f"                    cpuCount: 1\n"
-                    f"                    ram: 256M\n"
-                    f"                    headless: true\n"
-                    f"                    drives:\n"
-                    f"                      - interface: virtio\n"
-                    f"                        strategy: create\n"
-                    f"                        format: qcow2\n"
-                    f"                        size: 32M\n"
-                    f"                "
-                ).strip()
+                body = (
+                    f"name: {tpl_name}\n"
+                    f"cpuCount: 1\n"
+                    f"ram: 256M\n"
+                    f"headless: true\n"
+                    f"drives:\n"
+                    f"  - interface: virtio\n"
+                    f"    strategy: create\n"
+                    f"    format: qcow2\n"
+                    f"    size: 32M"
+                )
             else:
-                body = textwrap.dedent(
-                    f"\n"
-                    f"                    name: {tpl_name}\n"
-                    f"                    cpuCount: 1\n"
-                    f"                    ram: 256M\n"
-                    f"                    headless: true\n"
-                    f"                    drives:\n"
-                    f"                      - diskImage: {base_disk}\n"
-                    f"                        interface: virtio\n"
-                    f"                        strategy: {strategy}\n"
-                    f"                        size: 1024M\n"
-                    f"                "
-                ).strip()
+                body = (
+                    f"name: {tpl_name}\n"
+                    f"cpuCount: 1\n"
+                    f"ram: 256M\n"
+                    f"headless: true\n"
+                    f"drives:\n"
+                    f"  - diskImage: {base_disk}\n"
+                    f"    interface: virtio\n"
+                    f"    strategy: {strategy}\n"
+                    f"    size: 1024M"
+                )
 
             tpl = self.client.templates.create(body)
             try:
@@ -394,24 +383,22 @@ class TestTemplates(SingleNodeCase):
         # `applyTemplate` flow). Stage it on the node.
         self.node.run(f"mkdir -p {host_path}")
         try:
-            body = textwrap.dedent(
-                f"\n"
-                f"                name: {tpl_name}\n"
-                f"                cpuCount: 1\n"
-                f"                ram: 256M\n"
-                f"                headless: true\n"
-                f"                drives:\n"
-                f"                  - diskImage: {base_disk}\n"
-                f"                    interface: virtio\n"
-                f"                    strategy: overlay\n"
-                f"                    size: 1024M\n"
-                f"                sharedDirs:\n"
-                f"                  - path: {host_path}\n"
-                f"                    tag: tpl-share\n"
-                f"                    cache: auto\n"
-                f"                    readOnly: false\n"
-                f"            "
-            ).strip()
+            body = (
+                f"name: {tpl_name}\n"
+                f"cpuCount: 1\n"
+                f"ram: 256M\n"
+                f"headless: true\n"
+                f"drives:\n"
+                f"  - diskImage: {base_disk}\n"
+                f"    interface: virtio\n"
+                f"    strategy: overlay\n"
+                f"    size: 1024M\n"
+                f"sharedDirs:\n"
+                f"  - path: {host_path}\n"
+                f"    tag: tpl-share\n"
+                f"    cache: auto\n"
+                f"    readOnly: false"
+            )
             tpl = self.client.templates.create(body)
             try:
                 # Template stores the shared dir.
@@ -452,19 +439,17 @@ class TestTemplates(SingleNodeCase):
         """
         token = secrets.token_hex(4)
         ghost = f"corvus-it-does-not-exist-{token}"
-        body = textwrap.dedent(
-            f"\n"
-            f"            name: corvus-it-tpl-{token}\n"
-            f"            cpuCount: 1\n"
-            f"            ram: 512M\n"
-            f"            headless: true\n"
-            f"            drives:\n"
-            f"              - diskImage: {ghost}\n"
-            f"                interface: virtio\n"
-            f"                strategy: overlay\n"
-            f"                size: 1024M\n"
-            f"        "
-        ).strip()
+        body = (
+            f"name: corvus-it-tpl-{token}\n"
+            f"cpuCount: 1\n"
+            f"ram: 512M\n"
+            f"headless: true\n"
+            f"drives:\n"
+            f"  - diskImage: {ghost}\n"
+            f"    interface: virtio\n"
+            f"    strategy: overlay\n"
+            f"    size: 1024M"
+        )
         with pytest.raises(CorvusError) as excinfo:
             self.client.templates.create(body)
         msg = str(excinfo.value)

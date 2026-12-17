@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import secrets
 import shlex
-import textwrap
 import time
 
 import pytest
@@ -30,16 +29,14 @@ class TestTaskCancellation(SingleNodeCase):
         # A throttled local server makes the import deterministically long
         # enough to subscribe and cancel. Random bytes avoid sparse-file and
         # compression shortcuts in the transfer path.
-        server = textwrap.dedent(
-            f"\n"
-            f"            import http.server, time\n"
-            f"            class Slow(http.server.SimpleHTTPRequestHandler):\n"
-            f"                def copyfile(self, source, output):\n"
-            f"                    while chunk := source.read(65536):\n"
-            f"                        output.write(chunk); output.flush(); time.sleep(0.03)\n"
-            f"            http.server.ThreadingHTTPServer(('127.0.0.1', {port}), Slow).serve_forever()\n"
-            f"            "
-        ).strip()
+        server = (
+            f"import http.server, time\n"
+            f"class Slow(http.server.SimpleHTTPRequestHandler):\n"
+            f"    def copyfile(self, source, output):\n"
+            f"        while chunk := source.read(65536):\n"
+            f"            output.write(chunk); output.flush(); time.sleep(0.03)\n"
+            f"http.server.ThreadingHTTPServer(('127.0.0.1', {port}), Slow).serve_forever()"
+        )
         quoted_server = shlex.quote(server)
         self.node.run(
             f"mkdir -p {server_dir}; dd if=/dev/urandom of={server_dir}/payload.raw bs=1M count=32"
@@ -59,23 +56,21 @@ class TestTaskCancellation(SingleNodeCase):
                     raise AssertionError("throttled HTTP server did not start")
                 time.sleep(0.1)
 
-            yaml_body = textwrap.dedent(
-                f"\n"
-                f"                disks:\n"
-                f"                  - name: {keep_name}\n"
-                f"                    size: 8M\n"
-                f"                    format: qcow2\n"
-                f"                  - name: {import_name}\n"
-                f"                    import: {url}\n"
-                f"                    ifExists: error\n"
-                f"                    format: raw\n"
-                f"                vms:\n"
-                f"                  - name: {future_vm}\n"
-                f"                    cpuCount: 1\n"
-                f"                    ram: 64M\n"
-                f"                    headless: true\n"
-                f"                "
-            ).strip()
+            yaml_body = (
+                f"disks:\n"
+                f"  - name: {keep_name}\n"
+                f"    size: 8M\n"
+                f"    format: qcow2\n"
+                f"  - name: {import_name}\n"
+                f"    import: {url}\n"
+                f"    ifExists: error\n"
+                f"    format: raw\n"
+                f"vms:\n"
+                f"  - name: {future_vm}\n"
+                f"    cpuCount: 1\n"
+                f"    ram: 64M\n"
+                f"    headless: true"
+            )
             # Starting asynchronously gives us the task id before any child
             # work begins.  In particular, do not run apply_stream from a
             # second synchronous Client thread: it races the Cap'n Proto

@@ -155,7 +155,7 @@ class TestBuildAlmaLinuxInstaller(SingleNodeCase):
             assert len(placement) == 1
             assert placement[0].node.name == self.node.short_name
             assert placement[0].file_path.startswith(
-                "/home/corvus/VMs/BaseImages/AlmaLinux10/"
+                "/home/corvus/VMs/BaseImages/AlmaLinux/"
             )
 
             assert not [

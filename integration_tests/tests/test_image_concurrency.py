@@ -6,7 +6,6 @@ import asyncio
 import secrets
 import shlex
 import subprocess
-import textwrap
 import time
 from collections.abc import AsyncIterator, Generator
 from contextlib import asynccontextmanager, contextmanager
@@ -217,20 +216,19 @@ class TestImageConcurrency(SingleNodeCase):
             self.client.disks.create(f"{prefix}-prune", 1048576)
             directory = f"/tmp/{prefix}"
             port = 30000 + secrets.randbelow(20000)
-            server = textwrap.dedent(
+            server = (
                 f"\n"
-                f"                import http.server, pathlib, time\n"
-                f"                root = pathlib.Path({directory!r})\n"
-                f"                class Handler(http.server.BaseHTTPRequestHandler):\n"
-                f"                    def do_GET(self):\n"
-                f"                        if self.path == '/health':\n"
-                f"                            self.send_response(200); self.end_headers(); return\n"
-                f"                        (root / 'ready').touch()\n"
-                f"                        while not (root / 'release').exists(): time.sleep(0.05)\n"
-                f"                        self.send_response(200); self.send_header('Content-Length', '4096'); self.end_headers()\n"
-                f"                        self.wfile.write(b'd' * 4096)\n"
-                f"                http.server.ThreadingHTTPServer(('127.0.0.1', {port}), Handler).serve_forever()\n"
-                f"            "
+                f"import http.server, pathlib, time\n"
+                f"root = pathlib.Path({directory!r})\n"
+                f"class Handler(http.server.BaseHTTPRequestHandler):\n"
+                f"    def do_GET(self):\n"
+                f"        if self.path == '/health':\n"
+                f"            self.send_response(200); self.end_headers(); return\n"
+                f"        (root / 'ready').touch()\n"
+                f"        while not (root / 'release').exists(): time.sleep(0.05)\n"
+                f"        self.send_response(200); self.send_header('Content-Length', '4096'); self.end_headers()\n"
+                f"        self.wfile.write(b'd' * 4096)\n"
+                f"http.server.ThreadingHTTPServer(('127.0.0.1', {port}), Handler).serve_forever()\n"
             )
             self.node.run(f"mkdir -p {directory}")
             self.node.run(

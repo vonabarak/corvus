@@ -25,7 +25,6 @@ Bake VM cleanup: ``__build_*`` VMs that don't reap themselves
 from __future__ import annotations
 
 import secrets
-import textwrap
 
 import pytest
 from corvus_client import Client
@@ -36,20 +35,19 @@ from corvus_test_harness import SingleNodeCase
 pytestmark = pytest.mark.timeout(1800)
 
 
-_BAKE_TEMPLATE = textwrap.dedent(
-    "\n"
-    "    name: {tpl_name}\n"
-    "    hidden: true\n"
-    "    cpuCount: 2\n"
-    "    ram: 1024M\n"
-    "    headless: true\n"
-    "    guestAgent: true\n"
-    "    drives:\n"
-    "      - diskImage: {base_disk}\n"
-    "        interface: virtio\n"
-    "        strategy: overlay\n"
-    "        size: 2048M\n"
-).strip()
+_BAKE_TEMPLATE = (
+    "name: {tpl_name}\n"
+    "hidden: true\n"
+    "cpuCount: 2\n"
+    "ram: 1024M\n"
+    "headless: true\n"
+    "guestAgent: true\n"
+    "drives:\n"
+    "  - diskImage: {base_disk}\n"
+    "    interface: virtio\n"
+    "    strategy: overlay\n"
+    "    size: 2048M"
+)
 
 
 def _drop_build_orphans(client: Client) -> None:
@@ -99,22 +97,20 @@ class TestBuildModes(SingleNodeCase):
         tpl = self.client.templates.create(
             _BAKE_TEMPLATE.format(tpl_name=tpl_name, base_disk=base_disk)
         )
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    ifExists: error\n"
-            f"                    format: qcow2\n"
-            f"                    size: 1G\n"
-            f"                  provisioners:\n"
-            f'                    - shell: "true"\n'
-            f"                  cleanup: always\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        ifExists: error\n"
+            f"        format: qcow2\n"
+            f"        size: 1G\n"
+            f"      provisioners:\n"
+            f'        - shell: "true"\n'
+            f"      cleanup: always"
+        )
         try:
             end = _run_pipeline(self.client, pipeline_yaml)
             bo = end.builds[0]
@@ -163,22 +159,20 @@ class TestBuildModes(SingleNodeCase):
             tpl = self.client.templates.create(
                 _BAKE_TEMPLATE.format(tpl_name=tpl_name, base_disk=base_disk)
             )
-            pipeline_yaml = textwrap.dedent(
-                f"\n"
-                f"                pipeline:\n"
-                f"                  - build:\n"
-                f"                      name: {artifact_name}\n"
-                f"                      template: {tpl_name}\n"
-                f"                      strategy: overlay\n"
-                f"                      target:\n"
-                f"                        ifExists: overwrite\n"
-                f"                        format: qcow2\n"
-                f"                        size: 1G\n"
-                f"                      provisioners:\n"
-                f'                        - shell: "true"\n'
-                f"                      cleanup: always\n"
-                f"            "
-            ).strip()
+            pipeline_yaml = (
+                f"pipeline:\n"
+                f"  - build:\n"
+                f"      name: {artifact_name}\n"
+                f"      template: {tpl_name}\n"
+                f"      strategy: overlay\n"
+                f"      target:\n"
+                f"        ifExists: overwrite\n"
+                f"        format: qcow2\n"
+                f"        size: 1G\n"
+                f"      provisioners:\n"
+                f'        - shell: "true"\n'
+                f"      cleanup: always"
+            )
             try:
                 end = _run_pipeline(self.client, pipeline_yaml)
                 bo = end.builds[0]
@@ -224,23 +218,21 @@ class TestBuildModes(SingleNodeCase):
         tpl = self.client.templates.create(
             _BAKE_TEMPLATE.format(tpl_name=tpl_name, base_disk=base_disk)
         )
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    ifExists: overwrite\n"
-            f"                    format: qcow2\n"
-            f"                    size: 1G\n"
-            f"                  provisioners:\n"
-            f'                    - shell: "true"\n'
-            f"                  cleanup: always\n"
-            f"                  waitForShutdownSec: 300\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        ifExists: overwrite\n"
+            f"        format: qcow2\n"
+            f"        size: 1G\n"
+            f"      provisioners:\n"
+            f'        - shell: "true"\n'
+            f"      cleanup: always\n"
+            f"      waitForShutdownSec: 300"
+        )
         try:
             end = _run_pipeline(self.client, pipeline_yaml)
             bo = end.builds[0]
@@ -277,22 +269,20 @@ class TestBuildModes(SingleNodeCase):
         tpl = self.client.templates.create(
             _BAKE_TEMPLATE.format(tpl_name=tpl_name, base_disk=base_disk)
         )
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    format: qcow2\n"
-            f"                    size: 1G\n"
-            f"                  provisioners:\n"
-            f'                    - shell: "exit 7"\n'
-            f"                  cleanup: onSuccess\n"
-            f"                  waitForShutdownSec: 300\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        format: qcow2\n"
+            f"        size: 1G\n"
+            f"      provisioners:\n"
+            f'        - shell: "exit 7"\n'
+            f"      cleanup: onSuccess\n"
+            f"      waitForShutdownSec: 300"
+        )
         try:
             end = _run_pipeline(self.client, pipeline_yaml)
             bo = end.builds[0]
@@ -326,22 +316,20 @@ class TestBuildModes(SingleNodeCase):
         tpl = self.client.templates.create(
             _BAKE_TEMPLATE.format(tpl_name=tpl_name, base_disk=base_disk)
         )
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    format: qcow2\n"
-            f"                    size: 1G\n"
-            f"                  provisioners:\n"
-            f'                    - shell: "exit 7"\n'
-            f"                  cleanup: never\n"
-            f"                  waitForShutdownSec: 300\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        format: qcow2\n"
+            f"        size: 1G\n"
+            f"      provisioners:\n"
+            f'        - shell: "exit 7"\n'
+            f"      cleanup: never\n"
+            f"      waitForShutdownSec: 300"
+        )
         try:
             end = _run_pipeline(self.client, pipeline_yaml)
             bo = end.builds[0]
@@ -379,38 +367,36 @@ class TestBuildModes(SingleNodeCase):
         key_name = f"corvus-it-build-mode-key-{token}"
         # Static placeholder; the daemon stores the text verbatim.
         pubkey = (
-            "ssh-ed25519 "
-            "AAAAC3NzaC1lZDI1NTE5AAAAIH3OAFlPq8wAYIKL3kZx0sMo2krfh1g+OmRkLD1OvBnK"
+            f"ssh-ed25519 "
+            f"AAAAC3NzaC1lZDI1NTE5AAAAIH3OAFlPq8wAYIKL3kZx0sMo2krfh1g+OmRkLD1OvBnK"
             f" corvus-it-build-mode-{token}"
         )
 
         tpl = self.client.templates.create(
             _BAKE_TEMPLATE.format(tpl_name=tpl_name, base_disk=base_disk)
         )
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - apply:\n"
-            f"                  sshKeys:\n"
-            f"                    - name: {key_name}\n"
-            f'                      publicKey: "{pubkey}"\n'
-            f"                  disks:\n"
-            f"                    - name: {artifact_name}\n"
-            f"                      size: 64M\n"
-            f"                      format: qcow2\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    ifExists: skip\n"
-            f"                    format: qcow2\n"
-            f"                    size: 1G\n"
-            f"                  provisioners:\n"
-            f'                    - shell: "echo SHOULD NOT RUN; exit 1"\n'
-            f"                  cleanup: always\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - apply:\n"
+            f"      sshKeys:\n"
+            f"        - name: {key_name}\n"
+            f'          publicKey: "{pubkey}"\n'
+            f"      disks:\n"
+            f"        - name: {artifact_name}\n"
+            f"          size: 64M\n"
+            f"          format: qcow2\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        ifExists: skip\n"
+            f"        format: qcow2\n"
+            f"        size: 1G\n"
+            f"      provisioners:\n"
+            f'        - shell: "echo SHOULD NOT RUN; exit 1"\n'
+            f"      cleanup: always"
+        )
         try:
             end = _run_pipeline(self.client, pipeline_yaml)
             # Two `BuildOneResult` entries — one per pipeline step.

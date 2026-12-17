@@ -83,6 +83,9 @@ configuration = (
 )
 ```
 
+When a multiline group contains an f-string, put an `f` prefix on every literal
+in the group so the contents align. Escape literal braces as `{{` and `}}`.
+
 Do not use triple-quoted data strings or put several output lines in one literal.
 Conventional module, class, and function docstrings are exempt. A single line
 with one trailing `\n` is allowed. Ruff still controls wrapping ordinary long

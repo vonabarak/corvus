@@ -34,7 +34,6 @@ import os
 import secrets
 import shutil
 import subprocess
-import textwrap
 import time
 from pathlib import Path
 from typing import ClassVar
@@ -56,19 +55,18 @@ import yaml as yamlmod
 pytestmark = pytest.mark.timeout(1800)
 
 
-_BAKE_TEMPLATE = textwrap.dedent(
-    "\n"
-    "    name: {tpl_name}\n"
-    "    cpuCount: 2\n"
-    "    ram: 1024M\n"
-    "    headless: true\n"
-    "    guestAgent: true\n"
-    "    drives:\n"
-    "      - diskImage: {base_disk}\n"
-    "        interface: virtio\n"
-    "        strategy: overlay\n"
-    "        size: 2048M\n"
-).strip()
+_BAKE_TEMPLATE = (
+    "name: {tpl_name}\n"
+    "cpuCount: 2\n"
+    "ram: 1024M\n"
+    "headless: true\n"
+    "guestAgent: true\n"
+    "drives:\n"
+    "  - diskImage: {base_disk}\n"
+    "    interface: virtio\n"
+    "    strategy: overlay\n"
+    "    size: 2048M"
+)
 
 
 class TestBuildPipeline(SingleNodeCase):
@@ -281,26 +279,24 @@ class TestBuildPipeline(SingleNodeCase):
         tpl = self.client.templates.create(
             _BAKE_TEMPLATE.format(tpl_name=tpl_name, base_disk=base_disk)
         )
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    format: qcow2\n"
-            f"                    size: 2G\n"
-            f"                    compact: true\n"
-            f"                  provisioners:\n"
-            f"                    - shell: |\n"
-            f"                        set -eux\n"
-            f"                        mkdir -p /var/lib/corvus-test\n"
-            f"                        echo bake-marker > /var/lib/corvus-test/marker\n"
-            f"                  cleanup: always\n"
-            f"                  waitForShutdownSec: 300\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        format: qcow2\n"
+            f"        size: 2G\n"
+            f"        compact: true\n"
+            f"      provisioners:\n"
+            f"        - shell: |\n"
+            f"            set -eux\n"
+            f"            mkdir -p /var/lib/corvus-test\n"
+            f"            echo bake-marker > /var/lib/corvus-test/marker\n"
+            f"      cleanup: always\n"
+            f"      waitForShutdownSec: 300"
+        )
 
         try:
             step_results = {}
@@ -378,22 +374,20 @@ class TestBuildPipeline(SingleNodeCase):
         tpl = self.client.templates.create(
             _BAKE_TEMPLATE.format(tpl_name=tpl_name, base_disk=base_disk)
         )
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    format: qcow2\n"
-            f"                    size: 2G\n"
-            f"                  provisioners:\n"
-            f'                    - shell: "exit 7"\n'
-            f"                  cleanup: always\n"
-            f"                  waitForShutdownSec: 300\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        format: qcow2\n"
+            f"        size: 2G\n"
+            f"      provisioners:\n"
+            f'        - shell: "exit 7"\n'
+            f"      cleanup: always\n"
+            f"      waitForShutdownSec: 300"
+        )
 
         try:
             pipeline_end = None
@@ -541,27 +535,25 @@ class TestBuildPipeline(SingleNodeCase):
         # Five iterations × 1 s sleep ≈ 5 s of streamed output.
         # `set +x` keeps the loop's set -x trace from drowning the
         # echo lines we're timing.
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    format: qcow2\n"
-            f"                    size: 1G\n"
-            f"                  provisioners:\n"
-            f"                    - shell: |\n"
-            f"                        set +x\n"
-            f"                        for i in 1 2 3 4 5; do\n"
-            f'                          echo "streaming-marker $i"\n'
-            f"                          sleep 1\n"
-            f"                        done\n"
-            f"                  cleanup: always\n"
-            f"                  waitForShutdownSec: 300\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        format: qcow2\n"
+            f"        size: 1G\n"
+            f"      provisioners:\n"
+            f"        - shell: |\n"
+            f"            set +x\n"
+            f"            for i in 1 2 3 4 5; do\n"
+            f'              echo "streaming-marker $i"\n'
+            f"              sleep 1\n"
+            f"            done\n"
+            f"      cleanup: always\n"
+            f"      waitForShutdownSec: 300"
+        )
 
         try:
             # (arrival_time, event) pairs for every event the daemon
@@ -687,46 +679,44 @@ class TestBuildPipeline(SingleNodeCase):
         tpl = self.client.templates.create(
             _BAKE_TEMPLATE.format(tpl_name=tpl_name, base_disk=base_disk)
         )
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    format: qcow2\n"
-            f"                    size: 1G\n"
-            f"                  shellDefaults:\n"
-            f"                    preamble: |\n"
-            f"                      set -eu\n"
-            f"                      export PREAMBLE_VAR=preamble-set\n"
-            f"                    env:\n"
-            f"                      DEFAULT_ENV_VAR: env-set-from-defaults\n"
-            f"                  provisioners:\n"
-            f"                    - file:\n"
-            f"                        from: {host_payload_path}\n"
-            f"                        to: /tmp/uploaded.sh\n"
-            f'                        mode: "0755"\n'
-            f"                    - shell: |\n"
-            f'                        echo "MODE=$(stat -c %a /tmp/uploaded.sh)"\n'
-            f'                        echo "PREAMBLE_VAR=$PREAMBLE_VAR"\n'
-            f'                        echo "DEFAULT_ENV_VAR=$DEFAULT_ENV_VAR"\n'
-            f'                        echo "CORVUS_VERSION=$CORVUS_VERSION"\n'
-            f'                        echo "CORVUS_BUILD_NAME=$CORVUS_BUILD_NAME"\n'
-            f'                        echo "CORVUS_BUILD_TEMPLATE=$CORVUS_BUILD_TEMPLATE"\n'
-            f'                        echo "CORVUS_BUILD_STRATEGY=$CORVUS_BUILD_STRATEGY"\n'
-            f"                        # Sentinel for the wait-for step. Backgrounded\n"
-            f"                        # with a 2 s delay so wait-for has work to do\n"
-            f"                        # rather than seeing an already-present file.\n"
-            f"                        ( sleep 2 && touch /tmp/wait-marker ) &\n"
-            f"                    - wait-for:\n"
-            f"                        file: /tmp/wait-marker\n"
-            f"                        timeoutSec: 30\n"
-            f"                  cleanup: always\n"
-            f"                  waitForShutdownSec: 300\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        format: qcow2\n"
+            f"        size: 1G\n"
+            f"      shellDefaults:\n"
+            f"        preamble: |\n"
+            f"          set -eu\n"
+            f"          export PREAMBLE_VAR=preamble-set\n"
+            f"        env:\n"
+            f"          DEFAULT_ENV_VAR: env-set-from-defaults\n"
+            f"      provisioners:\n"
+            f"        - file:\n"
+            f"            from: {host_payload_path}\n"
+            f"            to: /tmp/uploaded.sh\n"
+            f'            mode: "0755"\n'
+            f"        - shell: |\n"
+            f'            echo "MODE=$(stat -c %a /tmp/uploaded.sh)"\n'
+            f'            echo "PREAMBLE_VAR=$PREAMBLE_VAR"\n'
+            f'            echo "DEFAULT_ENV_VAR=$DEFAULT_ENV_VAR"\n'
+            f'            echo "CORVUS_VERSION=$CORVUS_VERSION"\n'
+            f'            echo "CORVUS_BUILD_NAME=$CORVUS_BUILD_NAME"\n'
+            f'            echo "CORVUS_BUILD_TEMPLATE=$CORVUS_BUILD_TEMPLATE"\n'
+            f'            echo "CORVUS_BUILD_STRATEGY=$CORVUS_BUILD_STRATEGY"\n'
+            f"            # Sentinel for the wait-for step. Backgrounded\n"
+            f"            # with a 2 s delay so wait-for has work to do\n"
+            f"            # rather than seeing an already-present file.\n"
+            f"            ( sleep 2 && touch /tmp/wait-marker ) &\n"
+            f"        - wait-for:\n"
+            f"            file: /tmp/wait-marker\n"
+            f"            timeoutSec: 30\n"
+            f"      cleanup: always\n"
+            f"      waitForShutdownSec: 300"
+        )
 
         # Write the pipeline to a temp file so we can use
         # ``build_stream`` (which calls ``preprocess_build_yaml``
@@ -827,22 +817,20 @@ class TestBuildPipeline(SingleNodeCase):
         )
         # Loud-failure provisioner — if the bake runs, build errors
         # out and the test fails.
-        pipeline_yaml = textwrap.dedent(
-            f"\n"
-            f"            pipeline:\n"
-            f"              - build:\n"
-            f"                  name: {artifact_name}\n"
-            f"                  template: {tpl_name}\n"
-            f"                  strategy: overlay\n"
-            f"                  target:\n"
-            f"                    ifExists: skip\n"
-            f"                    format: qcow2\n"
-            f"                    size: 1G\n"
-            f"                  provisioners:\n"
-            f'                    - shell: "echo SHOULD NOT RUN; exit 1"\n'
-            f"                  cleanup: always\n"
-            f"        "
-        ).strip()
+        pipeline_yaml = (
+            f"pipeline:\n"
+            f"  - build:\n"
+            f"      name: {artifact_name}\n"
+            f"      template: {tpl_name}\n"
+            f"      strategy: overlay\n"
+            f"      target:\n"
+            f"        ifExists: skip\n"
+            f"        format: qcow2\n"
+            f"        size: 1G\n"
+            f"      provisioners:\n"
+            f'        - shell: "echo SHOULD NOT RUN; exit 1"\n'
+            f"      cleanup: always"
+        )
 
         try:
             pipeline_end = None

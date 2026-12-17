@@ -11,7 +11,7 @@ pipeline:
           ifExists: "{{ image_if_exists }}"
           import: "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-{{ version }}/virtio-win.iso"
           format: raw
-          path: ISOs/VirtIO/
+          path: BaseImages/Windows/
           checksum:
             algorithm: sha256
             value: "303f7ae40dad495d6ae474fdc571df58958a4dbc5c37a522d80f9a203867949d"

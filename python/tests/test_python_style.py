@@ -106,3 +106,52 @@ def test_nested_continuation_indentation() -> None:
     result = style.normalize(source)
     assert '        "one\\n"' in result.splitlines()
     assert '        "two"' in result.splitlines()
+
+
+def test_mixed_multiline_prefixes_align() -> None:
+    source = chr(10).join(
+        [
+            "value = (",
+            '    "vms:\\n"  # keep this',
+            '    f"  - name: {name}\\n"',
+            r'    r"    path: C:\{literal}"',
+            ")",
+            "",
+        ]
+    )
+    result = style.normalize(source)
+    assert '    f"vms:\\n"  # keep this' in result
+    assert r'    f"    path: C:\\{{literal}}"' in result
+    assert ast.dump(ast.parse(result)) == ast.dump(ast.parse(source))
+    assert style.normalize(result) == result
+
+
+def test_single_line_prefixes_are_preserved() -> None:
+    source = 'value = ("first " f"{name}")' + chr(10)
+    assert style.normalize(source) == source
+
+
+def test_wrapper_checks_mixed_prefixes(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    path = tmp_path / "example.py"
+    source = chr(10).join(
+        [
+            "name = 'vm'",
+            "value = (",
+            '    "vms:\\n"  # keep this',
+            '    f"  - name: {name}"',
+            ")",
+            "",
+        ]
+    )
+    path.write_text(source)
+    command = [sys.executable, str(SCRIPT)]
+    check = subprocess.run([*command, "--check", str(path)], capture_output=True)
+    assert check.returncode == 1
+    assert b"CML001" in check.stdout
+    assert path.read_text() == source
+    subprocess.run([*command, str(path)], check=True, capture_output=True)
+    assert '    f"vms:\\n"  # keep this' in path.read_text()
+    subprocess.run([*command, "--check", str(path)], check=True, capture_output=True)

@@ -76,7 +76,7 @@ pipeline:
           ifExists: "{{ image_if_exists }}"
           import: "{{ almalinux_url }}"
           format: qcow2
-          path: BaseImages/Almalinux/
+          path: BaseImages/AlmaLinux/
           checksum:
             algorithm: sha256
             value: "{{ almalinux_sha256 }}"

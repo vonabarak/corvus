@@ -46,7 +46,7 @@ pipeline:
       size: 80G
       format: qcow2
       compact: true
-      path: BaseImages/Windows11/
+      path: BaseImages/Windows/
     strategy: overlay
     shellDefaults:
       preamble: '$ErrorActionPreference = ''Stop''

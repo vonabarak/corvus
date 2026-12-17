@@ -13,7 +13,7 @@ pipeline:
           import: "{{ almalinux_url }}"
           format: raw
           # Shared read-only into nested integration-test nodes.
-          path: ISOs/AlmaLinux/
+          path: BaseImages/AlmaLinux/
           checksum:
             algorithm: sha256
             value: "{{ almalinux_sha256 }}"

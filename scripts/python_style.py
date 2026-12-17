@@ -7,6 +7,7 @@ import difflib
 import json
 import subprocess
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 import libcst as cst
@@ -75,6 +76,11 @@ class StringStyle(cst.CSTTransformer):
             is leaf
             for leaf in leaves
         ):
+            if any(
+                self.positions[left].end.line < self.positions[right].start.line
+                for left, right in pairwise(leaves)
+            ) and any(isinstance(leaf, cst.FormattedString) for leaf in leaves):
+                return prefix_formatted_fragments(updated)
             return updated
 
         class Comments(cst.CSTVisitor):
@@ -118,7 +124,9 @@ class StringStyle(cst.CSTTransformer):
                 fragments.append(node.with_changes(lpar=[], rpar=[]))
 
         flatten(updated)
-        return concatenate(fragments, self.indentation(original))
+        return prefix_formatted_fragments(
+            concatenate(fragments, self.indentation(original))
+        )
 
     def leave_FormattedString(
         self, original: cst.FormattedString, updated: cst.FormattedString
@@ -167,7 +175,33 @@ class StringStyle(cst.CSTTransformer):
         )
 
 
-def concatenate(parts: list[cst.BaseString], indentation: str) -> cst.BaseExpression:
+def prefix_formatted_fragments(node: cst.BaseString) -> cst.BaseString:
+    """Align prefixes throughout an implicitly concatenated f-string."""
+    if isinstance(node, cst.ConcatenatedString):
+        return node.with_changes(
+            left=prefix_formatted_fragments(node.left),
+            right=prefix_formatted_fragments(node.right),
+        )
+    if not isinstance(node, cst.SimpleString):
+        return node
+    value = node.evaluated_value
+    assert isinstance(value, str)
+    delimiter = "'" if value.count('"') > value.count("'") else '"'
+    escaped = json.dumps(value, ensure_ascii=False)[1:-1]
+    escaped = escaped.encode("utf-8", "backslashreplace").decode("utf-8")
+    if delimiter == "'":
+        escaped = escaped.replace('\\"', '"').replace("'", "\\'")
+    escaped = escaped.replace("{", "{{").replace("}", "}}")
+    return cst.FormattedString(
+        parts=[cst.FormattedStringText(escaped)] if escaped else [],
+        start="f" + delimiter,
+        end=delimiter,
+        lpar=node.lpar,
+        rpar=node.rpar,
+    )
+
+
+def concatenate(parts: list[cst.BaseString], indentation: str) -> cst.BaseString:
     """Place literal fragments on separate indented lines."""
     result = parts[-1]
     for part in reversed(parts[:-1]):

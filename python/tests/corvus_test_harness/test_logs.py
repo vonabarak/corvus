@@ -183,11 +183,11 @@ def test_xdist_workers_share_controller_directory(tmp_path: Path) -> None:
         REPO_ROOT / "integration_tests/conftest.py", project / "conftest.py"
     )
     (project / "test_workers.py").write_text(
-        "from pathlib import Path\n"
-        "import pytest\n"
-        "from corvus_test_harness import logs\n"
-        "@pytest.mark.parametrize('index', range(4))\n"
-        "def test_directory(index):\n"
+        f"from pathlib import Path\n"
+        f"import pytest\n"
+        f"from corvus_test_harness import logs\n"
+        f"@pytest.mark.parametrize('index', range(4))\n"
+        f"def test_directory(index):\n"
         f"    Path({str(project)!r}, f'worker-{{index}}.txt').write_text(str(logs.run_directory()))\n"
     )
     result = subprocess.run(

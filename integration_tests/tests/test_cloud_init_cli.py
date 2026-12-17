@@ -22,7 +22,6 @@ import secrets
 import shlex
 import subprocess
 import tempfile
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -118,14 +117,12 @@ class TestCloudInitCli(SingleNodeCase):
         vm = self._make_ci_vm(name)
         yaml_path = f"/tmp/{name}.yml"
         try:
-            yaml_body = textwrap.dedent(
-                f"\n"
-                f"                injectSshKeys: false\n"
-                f"                userData: |\n"
-                f"                  #cloud-config\n"
-                f"                  hostname: {_USER_DATA_MARKER}\n"
-                f"            "
-            ).strip()
+            yaml_body = (
+                f"injectSshKeys: false\n"
+                f"userData: |\n"
+                f"  #cloud-config\n"
+                f"  hostname: {_USER_DATA_MARKER}"
+            )
             _write_file(self.node, yaml_path, yaml_body)
             _assert_ok(_crv(self.node, f"cloud-init set {name} {yaml_path}"))
 
@@ -216,15 +213,13 @@ class TestCloudInitCli(SingleNodeCase):
         vm = self._make_ci_vm(name)
         try:
             vm_id = vm.show().id
-            network_config = textwrap.dedent(
-                f"\n"
-                f"                version: 2\n"
-                f"                ethernets:\n"
-                f"                  eth0:\n"
-                f"                    addresses:\n"
-                f"                      - {_NET_MARKER_IP}/24\n"
-                f"            "
-            ).strip()
+            network_config = (
+                f"version: 2\n"
+                f"ethernets:\n"
+                f"  eth0:\n"
+                f"    addresses:\n"
+                f"      - {_NET_MARKER_IP}/24"
+            )
             self.client.cloud_init.set(
                 vm_id,
                 user_data=(

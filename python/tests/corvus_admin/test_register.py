@@ -29,22 +29,22 @@ def fake_crv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Pat
     log = bin_dir / "invocations.log"
     crv = bin_dir / "crv"
     crv.write_text(
-        "#!/bin/sh\n"
+        f"#!/bin/sh\n"
         f'echo "$@" >> {log!s}\n'
-        'case "$1$2" in\n'
-        '  "nodeadd")\n'
-        "    exit 0\n"
-        "    ;;\n"
-        '  "nodeshow")\n'
-        '    echo "Name: $3"\n'
-        '    echo "Healthcheck: 2026-05-20T19:00:00Z"\n'
-        "    exit 0\n"
-        "    ;;\n"
-        "  *)\n"
-        '    echo "unknown stub: $@" 1>&2\n'
-        "    exit 2\n"
-        "    ;;\n"
-        "esac\n"
+        f'case "$1$2" in\n'
+        f'  "nodeadd")\n'
+        f"    exit 0\n"
+        f"    ;;\n"
+        f'  "nodeshow")\n'
+        f'    echo "Name: $3"\n'
+        f'    echo "Healthcheck: 2026-05-20T19:00:00Z"\n'
+        f"    exit 0\n"
+        f"    ;;\n"
+        f"  *)\n"
+        f'    echo "unknown stub: $@" 1>&2\n'
+        f"    exit 2\n"
+        f"    ;;\n"
+        f"esac\n"
     )
     crv.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
@@ -139,17 +139,17 @@ def test_register_returns_unhealthy_when_show_lacks_healthcheck(
     log = bin_dir / "invocations.log"
     crv = bin_dir / "crv"
     crv.write_text(
-        "#!/bin/sh\n"
+        f"#!/bin/sh\n"
         f'echo "$@" >> {log!s}\n'
-        'case "$1$2" in\n'
-        '  "nodeadd") exit 0 ;;\n'
-        '  "nodeshow")\n'
-        '    echo "Name: $3"\n'
-        '    echo "Healthcheck: -"\n'
-        "    exit 0\n"
-        "    ;;\n"
-        "  *) exit 2 ;;\n"
-        "esac\n"
+        f'case "$1$2" in\n'
+        f'  "nodeadd") exit 0 ;;\n'
+        f'  "nodeshow")\n'
+        f'    echo "Name: $3"\n'
+        f'    echo "Healthcheck: -"\n'
+        f"    exit 0\n"
+        f"    ;;\n"
+        f"  *) exit 2 ;;\n"
+        f"esac\n"
     )
     crv.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")

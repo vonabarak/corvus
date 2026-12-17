@@ -33,7 +33,6 @@ import secrets
 import shutil
 import subprocess
 import tempfile
-import textwrap
 from pathlib import Path
 from typing import ClassVar
 
@@ -329,18 +328,17 @@ class TestCloudInit(SingleNodeCase):
             ssh_user = "testadmin"
 
             def _cloud_init_config(_self) -> _CloudInitOptions:
-                user_data = textwrap.dedent(
-                    f"                    #cloud-config\n"
-                    f"                    users:\n"
-                    f"                      - name: testadmin\n"
-                    f"                        sudo: ALL=(ALL) NOPASSWD:ALL\n"
-                    f"                        plain_text_passwd: testpass\n"
-                    f"                        lock_passwd: false\n"
-                    f"                        shell: /bin/bash\n"
-                    f"                        ssh_authorized_keys:\n"
-                    f"                          - {_self.public_key}\n"
-                    f"                    ssh_pwauth: true\n"
-                    f"                "
+                user_data = (
+                    f"#cloud-config\n"
+                    f"users:\n"
+                    f"  - name: testadmin\n"
+                    f"    sudo: ALL=(ALL) NOPASSWD:ALL\n"
+                    f"    plain_text_passwd: testpass\n"
+                    f"    lock_passwd: false\n"
+                    f"    shell: /bin/bash\n"
+                    f"    ssh_authorized_keys:\n"
+                    f"      - {_self.public_key}\n"
+                    f"ssh_pwauth: true\n"
                 )
                 return {"user_data": user_data, "inject_ssh_keys": False}
 

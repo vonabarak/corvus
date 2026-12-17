@@ -48,6 +48,7 @@ pipeline:
   - upload:
       name: windows-server-2025-autounattend
       from: ./build/autounattend.iso
+      path: windows-server-2025-installer/
       format: raw
       ephemeral: false
       ifExists: "{{ image_if_exists }}"

@@ -542,7 +542,7 @@ class TestAdminStateStickiness(OneDaemonTwoNodesCase):
             name, "127.0.0.1", node_agent_port=1, net_agent_port=2, base_path="/tmp"
         )
         journal = (
-            "sudo -n journalctl _SYSTEMD_USER_UNIT=corvus.service _UID=$(id -u) --no-pager "
+            f"sudo -n journalctl _SYSTEMD_USER_UNIT=corvus.service _UID=$(id -u) --no-pager "
             f"--grep='node {name} (nodeagent|netd) dial failed'"
         )
 

@@ -30,7 +30,6 @@ import asyncio
 import base64
 import json
 import secrets
-import textwrap
 import time
 from collections.abc import Iterator
 from functools import partial
@@ -191,18 +190,14 @@ class TestMultiNodeDiskPlacement(ResourceCleanup, OneDaemonTwoNodesCase):
         try:
             assert self._placement_nodes(disk_name) == {self.alpha_name}
             template = self.client_alpha.templates.create(
-                textwrap.dedent(
-                    f"\n"
-                    f"                    name: {template_name}\n"
-                    f"                    cpuCount: 1\n"
-                    f"                    ram: 128M\n"
-                    f"                    headless: true\n"
-                    f"                    drives:\n"
-                    f"                      - diskImage: {disk_name}\n"
-                    f"                        interface: virtio\n"
-                    f"                        strategy: direct\n"
-                    f"                "
-                ).strip()
+                f"name: {template_name}\n"
+                f"cpuCount: 1\n"
+                f"ram: 128M\n"
+                f"headless: true\n"
+                f"drives:\n"
+                f"  - diskImage: {disk_name}\n"
+                f"    interface: virtio\n"
+                f"    strategy: direct"
             )
 
             async def instantiate_with_progress() -> None:
@@ -377,19 +372,17 @@ class TestMultiNodeDiskPlacement(ResourceCleanup, OneDaemonTwoNodesCase):
         token = secrets.token_hex(3)
         alpha_disk = f"apply-a-{token}"
         beta_disk = f"apply-b-{token}"
-        yaml_body = textwrap.dedent(
-            f"\n"
-            f"            disks:\n"
-            f"              - name: {alpha_disk}\n"
-            f"                size: 16M\n"
-            f"                format: qcow2\n"
-            f"                node: {self.alpha_name}\n"
-            f"              - name: {beta_disk}\n"
-            f"                size: 16M\n"
-            f"                format: qcow2\n"
-            f"                node: {self.beta_name}\n"
-            f"        "
-        ).strip()
+        yaml_body = (
+            f"disks:\n"
+            f"  - name: {alpha_disk}\n"
+            f"    size: 16M\n"
+            f"    format: qcow2\n"
+            f"    node: {self.alpha_name}\n"
+            f"  - name: {beta_disk}\n"
+            f"    size: 16M\n"
+            f"    format: qcow2\n"
+            f"    node: {self.beta_name}"
+        )
         try:
             result, _ = self.client_alpha.apply(yaml_body, wait=True)
             assert {d.name for d in result.disks} == {alpha_disk, beta_disk}
@@ -411,21 +404,19 @@ class TestMultiNodeDiskPlacement(ResourceCleanup, OneDaemonTwoNodesCase):
         """
         token = secrets.token_hex(3)
         shared = f"web-{token}"
-        yaml_body = textwrap.dedent(
-            f"\n"
-            f"            vms:\n"
-            f"              - name: {shared}\n"
-            f"                node: {self.alpha_name}\n"
-            f"                cpuCount: 1\n"
-            f"                ram: 128M\n"
-            f"                headless: true\n"
-            f"              - name: {shared}\n"
-            f"                node: {self.beta_name}\n"
-            f"                cpuCount: 1\n"
-            f"                ram: 128M\n"
-            f"                headless: true\n"
-            f"        "
-        ).strip()
+        yaml_body = (
+            f"vms:\n"
+            f"  - name: {shared}\n"
+            f"    node: {self.alpha_name}\n"
+            f"    cpuCount: 1\n"
+            f"    ram: 128M\n"
+            f"    headless: true\n"
+            f"  - name: {shared}\n"
+            f"    node: {self.beta_name}\n"
+            f"    cpuCount: 1\n"
+            f"    ram: 128M\n"
+            f"    headless: true"
+        )
         # Track ids for cleanup. We can't `vms.get(name, by_name=True)`
         # because the name is no longer unique cluster-wide; rely on
         # the apply result.

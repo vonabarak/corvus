@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 import secrets
 import subprocess
-import textwrap
 
 import pytest
 from corvus_client.exceptions import CorvusError, TaskNotFound
@@ -231,21 +230,19 @@ class TestTaskHistory(SingleNodeCase):
         # Static test-only pubkey. The daemon stores the text
         # verbatim and never crypto-verifies, so a literal works.
         pubkey = (
-            "ssh-ed25519 "
-            "AAAAC3NzaC1lZDI1NTE5AAAAIH3OAFlPq8wAYIKL3kZx0sMo2krfh1g+OmRkLD1OvBnK"
+            f"ssh-ed25519 "
+            f"AAAAC3NzaC1lZDI1NTE5AAAAIH3OAFlPq8wAYIKL3kZx0sMo2krfh1g+OmRkLD1OvBnK"
             f" corvus-it-task-test-{token}"
         )
-        yaml_body = textwrap.dedent(
-            f"\n"
-            f"            sshKeys:\n"
-            f"              - name: {key_name}\n"
-            f'                publicKey: "{pubkey}"\n'
-            f"            disks:\n"
-            f"              - name: {disk_name}\n"
-            f"                size: 16M\n"
-            f"                format: qcow2\n"
-            f"        "
-        ).strip()
+        yaml_body = (
+            f"sshKeys:\n"
+            f"  - name: {key_name}\n"
+            f'    publicKey: "{pubkey}"\n'
+            f"disks:\n"
+            f"  - name: {disk_name}\n"
+            f"    size: 16M\n"
+            f"    format: qcow2"
+        )
         try:
             self.client.apply(yaml_body, wait=True)
             # Find the parent. Tests within a class run sequentially
@@ -310,24 +307,22 @@ class TestTaskHistory(SingleNodeCase):
         missing_path = f"/tmp/corvus-it-task-failapply-missing-{token}.qcow2"
         disk_bad = f"corvus-it-task-failapply-disk-{token}"
         pubkey = (
-            "ssh-ed25519 "
-            "AAAAC3NzaC1lZDI1NTE5AAAAIH3OAFlPq8wAYIKL3kZx0sMo2krfh1g+OmRkLD1OvBnK"
+            f"ssh-ed25519 "
+            f"AAAAC3NzaC1lZDI1NTE5AAAAIH3OAFlPq8wAYIKL3kZx0sMo2krfh1g+OmRkLD1OvBnK"
             f" corvus-it-task-test-{token}"
         )
         # SSH key succeeds (phase 1); registering a nonexistent file
         # fails inside the disk subtask (phase 2). A missing source disk
         # would fail earlier during apply preflight, without a subtask.
-        yaml_body = textwrap.dedent(
-            f"\n"
-            f"            sshKeys:\n"
-            f"              - name: {key_ok}\n"
-            f'                publicKey: "{pubkey}"\n'
-            f"            disks:\n"
-            f"              - name: {disk_bad}\n"
-            f"                register: {missing_path}\n"
-            f"                ephemeral: true\n"
-            f"        "
-        ).strip()
+        yaml_body = (
+            f"sshKeys:\n"
+            f"  - name: {key_ok}\n"
+            f'    publicKey: "{pubkey}"\n'
+            f"disks:\n"
+            f"  - name: {disk_bad}\n"
+            f"    register: {missing_path}\n"
+            f"    ephemeral: true"
+        )
         try:
             with pytest.raises(CorvusError):
                 self.client.apply(yaml_body, wait=True)
