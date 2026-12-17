@@ -1,5 +1,6 @@
 """Coverage for targeted lookup and pinned inner placements."""
 
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -60,24 +61,23 @@ def test_class_pins_selected_version_for_staging(
     Case.NODES = ("alpha",)
     Case.base_images = ["alpine:3.21", "alpine:3.21"]
     case = Case()
-    fixture = Case._class_topology.__wrapped__.__func__(
-        Case, SimpleNamespace(cls=Case), crv, None, None, "network"
-    )
-    next(fixture)
-    pinned = case.registered_base_image("alpine:3.21")
-    crv.disk_show.return_value = outer_disk(tmp_path / "unrelated.qcow2", 43)
-    case.stage_base_images_on(1, "alpine:3.21")
-    assert Case().registered_base_image("alpine:3.21") == pinned
-    assert pinned.image.outer_id == 42
-    crv.disk_show.assert_called_once_with("alpine:3.21")
-    crv.disk_list.assert_not_called()
-    path = str(pinned.image.guest_path)
-    client.disks.register.assert_called_once_with(
-        "alpine:3.21", path, format="qcow2", node="alpha"
-    )
-    assert client.disks.get.call_args.args == (77,)
-    inner_disk.register_placement.assert_called_once_with(path, node="beta")
-    fixture.close()
+    with closing(
+        Case._class_topology_lifecycle(crv, MagicMock(), MagicMock(), "network")
+    ) as fixture:
+        next(fixture)
+        pinned = case.registered_base_image("alpine:3.21")
+        crv.disk_show.return_value = outer_disk(tmp_path / "unrelated.qcow2", 43)
+        case.stage_base_images_on(1, "alpine:3.21")
+        assert Case().registered_base_image("alpine:3.21") == pinned
+        assert pinned.image.outer_id == 42
+        crv.disk_show.assert_called_once_with("alpine:3.21")
+        crv.disk_list.assert_not_called()
+        path = str(pinned.image.guest_path)
+        client.disks.register.assert_called_once_with(
+            "alpine:3.21", path, format="qcow2", node="alpha"
+        )
+        assert client.disks.get.call_args.args == (77,)
+        inner_disk.register_placement.assert_called_once_with(path, node="beta")
 
 
 def test_reuses_file_for_new_tag(tmp_path: Path) -> None:

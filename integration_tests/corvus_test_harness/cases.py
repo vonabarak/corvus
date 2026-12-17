@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import sys
 import time
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -141,7 +142,20 @@ class IntegrationTestCase:
         image_ready: ImageReady,
         host_binary: HostBinary,
         session_test_network: str,
-    ) -> object:
+    ) -> Generator[None, None, None]:
+        assert request.cls is cls
+        yield from cls._class_topology_lifecycle(
+            crv, image_ready, host_binary, session_test_network
+        )
+
+    @classmethod
+    def _class_topology_lifecycle(
+        cls,
+        crv: Crv,
+        image_ready: ImageReady,
+        host_binary: HostBinary,
+        session_test_network: str,
+    ) -> Generator[None, None, None]:
         """Bring up the class-scoped Topology + nodes.
 
         Setup failure is recorded on the class state so the
@@ -150,7 +164,6 @@ class IntegrationTestCase:
         kept alive on failure so a developer can `crv vm show <name>`
         and inspect the systemd journal.
         """
-        assert request.cls is cls
         assert cls.NODES, (
             f"{cls.__name__} must set NODES to a non-empty tuple of short node names (or inherit from SingleNodeCase / TwoNodesCase / ThreeNodesCase)."
         )
