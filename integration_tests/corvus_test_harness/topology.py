@@ -672,7 +672,14 @@ class Topology:
         self._nodes.append(test_node)
         # QGA can respond before SSH has host keys or accepts authentication.
         # Register first so failed readiness retains the node for inspection.
-        NodeShell(cid=cid, user="corvus", key_path=HOST_TEST_KEY_PATH).wait_ready()
+        shell = NodeShell(cid=cid, user="corvus", key_path=HOST_TEST_KEY_PATH)
+        shell.wait_ready()
+        if self.attach_source:
+            shell.run(
+                "findmnt -rn -t virtiofs -S corvus_src -M /mnt/corvus >/dev/null || "
+                "(sudo mkdir -p /mnt/corvus && "
+                "sudo mount -t virtiofs -o ro corvus_src /mnt/corvus)"
+            )
         return test_node
 
     # ---- convenience -----------------------------------------------------

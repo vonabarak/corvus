@@ -42,7 +42,6 @@ from corvus_test_harness.cases import IntegrationTestCase, state_for
 from corvus_test_harness.topology import NodeRole, Topology
 
 # Where the harness mounts the host's repo when ``attach_source=True``.
-# Matches the mnt-corvus.mount unit in gentoo-rescue's corvus-test-node-base.
 SRC_MOUNT = "/mnt/corvus"
 
 # User on the node that runs everything (matches the test-node

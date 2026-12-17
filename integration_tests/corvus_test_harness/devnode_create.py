@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from .host_access import (
     vm_state,
 )
 from .outer import Crv, CrvError, JsonObject
+from .ssh import HOST_TEST_KEY_PATH, NodeShell
 
 
 def pick_subnet(networks: list[JsonObject]) -> str:
@@ -37,7 +39,7 @@ def pick_subnet(networks: list[JsonObject]) -> str:
     )
 
 
-def create(target: str) -> None:
+def create(target: str, ssh_key: Path = HOST_TEST_KEY_PATH) -> None:
     crv = Crv.autodetect()
     try:
         resolve_vm(crv, target, running=False)
@@ -49,6 +51,9 @@ def create(target: str) -> None:
             f"VM {target!r} already exists; leaving it alone. Use make dev-node-vm-clean to recreate it."
         )
         return
+    ssh_key = ssh_key.resolve()
+    if not ssh_key.is_file():
+        raise RuntimeError(f"SSH key missing: {ssh_key}")
     binary = inner_binary()
     subnet = pick_subnet(crv.network_list())
     crv.run("template", "instantiate", "corvus-test-node", target)
@@ -100,15 +105,27 @@ def create(target: str) -> None:
         ]:
             crv.run("shared-dir", "add", target, str(path), tag, "--read-only")
         crv.run("vm", "start", target, "--wait", timeout=120)
-    print(f"VM {target!r} started on {name} ({subnet})")
+        cid = resolve_vm(crv, target).get("vsock_cid")
+        if not isinstance(cid, int) or cid <= 2:
+            raise RuntimeError(f"VM {target!r} has no usable VSOCK CID")
+        shell = NodeShell(cid=cid, user="corvus", key_path=ssh_key)
+        shell.wait_ready()
+        unit = (REPO_ROOT / "scripts/devnode/mnt-corvus.mount").read_text()
+        shell.run(
+            f"printf '%s' {shlex.quote(unit)} | "
+            f"sudo tee /etc/systemd/system/mnt-corvus.mount >/dev/null && "
+            f"sudo systemctl enable --now mnt-corvus.mount"
+        )
+    print(f"VM {target!r} started on {name} ({subnet}) with source mounted")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target")
+    parser.add_argument("--ssh-key", type=Path, default=HOST_TEST_KEY_PATH)
     args = parser.parse_args()
     try:
-        create(args.target)
+        create(args.target, args.ssh_key)
     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(
             (

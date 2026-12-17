@@ -3,7 +3,7 @@
 import json
 import tempfile
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 from corvus_test_harness import devnode_create as creation
@@ -25,19 +25,25 @@ def test_create_replaces_template_interface_before_start(
 ) -> None:
     monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
     crv = MagicMock()
+    shell = MagicMock()
+    crv.attach_mock(shell, "shell")
+    key = tmp_path / "ssh-key"
+    key.touch()
     details: JsonObject = {"id": 42, "name": "dev", "net_ifs": [{"id": 7}]}
     crv.vm_show.side_effect = [
         CrvError([], 1, json.dumps({"code": "vm_not_found"}), ""),
         details,
+        {**details, "status": "running", "vsock_cid": 42},
     ]
     crv.network_list.return_value = [{"subnet": "10.91.0.0/24"}]
     monkeypatch.setattr(Crv, "autodetect", lambda: crv)
     monkeypatch.setattr(creation, "inner_binary", lambda: tmp_path / "bin/crv")
+    monkeypatch.setattr(creation, "NodeShell", lambda **kwargs: shell)
     documents = []
     crv.apply.side_effect = lambda path, **kwargs: documents.append(
         json.loads(Path(path).read_text())
     )
-    creation.create("dev")
+    creation.create("dev", key)
     assert documents[0]["networks"][0]["subnet"] == "10.91.1.0/24"
     calls = [call.args for call in crv.run.call_args_list]
     assert (
@@ -49,6 +55,9 @@ def test_create_replaces_template_interface_before_start(
         access.read_metadata(access.vm_state(details) / "network.json")["network"]
         == "corvus-dev-node-42"
     )
+    start = call.run("vm", "start", "dev", "--wait", timeout=120)
+    assert crv.mock_calls.index(start) < crv.mock_calls.index(call.shell.wait_ready())
+    assert "systemctl enable --now mnt-corvus.mount" in shell.run.call_args.args[0]
 
 
 def test_cleanup_retries_network_after_vm_deleted(

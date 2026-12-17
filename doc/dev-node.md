@@ -26,7 +26,7 @@ make dev-node-vm
 
 This runs four steps in order:
 
-1. Build the Haskell binaries, create the VM and its dedicated network, attach shares, and start it.
+1. Build the Haskell binaries, create the VM and its dedicated network, attach shares, start the VM, and mount the checkout.
 2. Run `scripts/devnode/setup.sh` on the host, deploying credentials and services over VSOCK SSH.
 3. Register eligible host base images with the inner daemon.
 4. Open an interactive VSOCK SSH session as user `corvus`.
@@ -82,6 +82,10 @@ For a new VM, creation attaches these read-only virtiofs shares:
 | `$(stack path --local-install-root)/bin` | `/opt/corvus/bin` | Locally built Haskell binaries, including `corvus`, `corvus-netd`, and `crv`. |
 | Repository root | `/mnt/corvus` | Live source, scripts, and frontend assets. |
 | `~/VMs/BaseImages` | `/run/baseimages/lower` | Host image files used as the lower layer of the guest's BaseImages overlay. |
+
+After first boot, creation uses VSOCK SSH to install and enable the
+`mnt-corvus.mount` unit in the dev node. The checkout mounts automatically
+on subsequent boots.
 
 The image mounts a writable overlay at `/home/corvus/VMs/BaseImages`.
 Its lower layer is the read-only host share; writes go to a guest tmpfs
@@ -148,7 +152,7 @@ The steps are also available separately:
 
 | Target | Behavior |
 |--------|----------|
-| `make dev-node-vm-create` | Build binaries; create a dedicated network and VM, attach shares, and start it. Leave an existing VM alone. |
+| `make dev-node-vm-create` | Build binaries, create a dedicated network and VM, attach shares, boot the VM, and mount the checkout. Leave an existing VM alone. |
 | `make dev-node-vm-setup` | Run the default setup script in a running VM. |
 | `make dev-node-vm-images` | Register host images against an already configured, running inner daemon. |
 | `make dev-node-vm-ssh` | Open an interactive guest shell. |
@@ -181,7 +185,7 @@ scripts/devnode/setup.sh --vm corvus-dev-node --database sqlite
 ```
 
 `DEV_NODE_VM` overrides the VM name for Make targets. `DEV_NODE_SSH_KEY`
-overrides the key used by setup and VSOCK SSH; it defaults to
+overrides the key used by creation, setup, and VSOCK SSH. It defaults to
 `integration_tests/keys/corvus-test-key`. `SSH_ARGS` applies only to
 `dev-node-vm-ssh`. All VM targets and host helpers honor `CORVUS_CRV` for
 outer-daemon access. `STACK_BUILD_FLAGS` applies to host builds and the

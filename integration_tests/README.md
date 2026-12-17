@@ -172,6 +172,10 @@ Use the topology base classes described above and keep shared state in their
 class-scoped fixtures. See [conftest.py](conftest.py) for collection and scheduler
 hooks and [the harness](corvus_test_harness/) for topology helpers.
 
+Use `attach_source=True` for tests that need the host checkout. The harness
+attaches the read-only source share and mounts it at `/mnt/corvus` after SSH
+is ready.
+
 ### Scheduling and shared state
 
 The custom xdist scheduler in [`conftest.py`](conftest.py)

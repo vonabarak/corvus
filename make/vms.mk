@@ -18,7 +18,8 @@ image image-ensure image-clean image-rebuild image-check image-cache-clean image
 # After it boots, the daemon inside is reachable over VSOCK
 # (the image runs corvus-tcp-relay.service: VSOCK:9876 → TCP:9876)
 # and SSH is up via systemd's VSOCK socket-activation for the
-# `corvus` user.
+# `corvus` user. Creation uses that SSH connection to enable the
+# dev node's read-only source mount at /mnt/corvus.
 #
 # Idempotent: if the VM already exists the instantiate / shared-dir
 # / start steps are skipped. Run `make dev-node-vm-clean` first to
@@ -51,9 +52,9 @@ dev-node-vm-database-check:
 dev-node-vm-setup: dev-node-vm-database-check
 	@bash scripts/devnode/setup.sh --vm "$(DEV_NODE_VM)" --ssh-key "$(DEV_NODE_SSH_KEY)" --database "$(DEV_NODE_DATABASE)"
 
-# Build binaries, create a dedicated DHCP/NAT network and VM shares, and boot it.
+# Build binaries, create a dedicated DHCP/NAT network and VM shares, boot, and mount source.
 dev-node-vm-create: build
-	@bash scripts/devnode/create.sh "$(DEV_NODE_VM)"
+	@bash scripts/devnode/create.sh "$(DEV_NODE_VM)" --ssh-key "$(DEV_NODE_SSH_KEY)"
 	@echo
 	@echo "VM is ready. Use:"
 	@echo "  crv vm show $(DEV_NODE_VM)     # connection details (vsock CID, sockets)"

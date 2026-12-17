@@ -47,7 +47,9 @@ def configured_backend(exec_start: str) -> str:
 
 def inspect_guest(shell: NodeShell, database: str) -> bool:
     """Validate before changing PKI or guest state; return whether a user unit exists."""
-    shell.run("test -d /mnt/corvus && test -d /opt/corvus/bin")
+    shell.run(
+        "findmnt -rn -t virtiofs -S corvus_src -M /mnt/corvus >/dev/null && test -d /opt/corvus/bin"
+    )
     result = shell.run(
         "systemctl --user show corvus.service --property=ExecStart --value", check=False
     )
