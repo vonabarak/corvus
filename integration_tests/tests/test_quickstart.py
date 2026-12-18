@@ -39,7 +39,7 @@ from collections.abc import Iterator
 import pytest
 from corvus_test_harness import Crv, HostBinary, ImageReady, TestNode
 from corvus_test_harness.cases import IntegrationTestCase, state_for
-from corvus_test_harness.topology import NodeRole, Topology
+from corvus_test_harness.topology import NodeSpec, Topology
 
 # Where the harness mounts the host's repo when ``attach_source=True``.
 SRC_MOUNT = "/mnt/corvus"
@@ -160,8 +160,7 @@ class TestQuickstart(IntegrationTestCase):
             topology.init_cas(("shared",))
             sys.stderr.write(f"[harness] booting bare node for {cls.__qualname__}\n")
             sys.stderr.flush()
-            for short_name in cls.NODES:
-                topology.add(short_name, role=NodeRole.FULL_STACK, ca_key="shared")
+            topology.boot_nodes([NodeSpec(name) for name in cls.NODES])
             node = topology.nodes[0]
             _bootstrap_node(node)
             state.topology = topology

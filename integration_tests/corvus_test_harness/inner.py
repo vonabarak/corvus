@@ -97,11 +97,12 @@ def _register_self_node(client: Client, name: str, host: str) -> None:
         node = client.nodes.get(name, by_name=True)
     except NodeNotFound:
         node = client.nodes.create(name, host)
-    _wait_for_self_node_ready(node)
+    wait_for_node_ready(node, name)
 
 
-def _wait_for_self_node_ready(
+def wait_for_node_ready(
     node: SyncNode,
+    node_name: str,
     *,
     timeout_sec: float = 30.0,
     poll_interval_sec: float = 0.1,
@@ -116,5 +117,5 @@ def _wait_for_self_node_ready(
             return
         time.sleep(poll_interval_sec)
     raise RuntimeError(
-        f"inner daemon's nodeagent never became reachable through the supervisor: {last_message}"
+        f"node {node_name!r} never became reachable through the supervisor: {last_message}"
     )

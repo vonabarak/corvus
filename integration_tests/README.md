@@ -382,8 +382,13 @@ database itself untouched by cleanup. Remote failures raise
 
 ## Failure And Cleanup Behavior
 
-Successful class teardown closes clients, stops VSOCK relays, stops and deletes
-test-node VMs, removes ephemeral overlays, and deletes the per-class cert tree.
+Each class boots its test-node VMs concurrently and exposes them in declaration
+order after guest-agent and SSH readiness. Certificate deployment follows boot.
+
+Class teardown collects node journals concurrently before closing clients and
+VSOCK relays. On success, each VM is stopped and deleted concurrently with its
+siblings, which also removes the ephemeral overlays. The harness then deletes
+the per-class cert tree.
 Successful session teardown stops and deletes the `corvus-it-session-*`
 network.
 

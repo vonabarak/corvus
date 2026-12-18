@@ -5,8 +5,9 @@ from pathlib import Path
 import pytest
 from corvus_client import VmHeadless, VmNotRunning
 from corvus_test_harness import OneDaemonTwoNodesCase, TestNode
+from corvus_test_harness.inner import wait_for_node_ready
 
-from .test_multi_node import _poll_until, _qemu_count, _retry_start
+from .test_multi_node import _poll_until, _qemu_count
 
 
 class TestScreenshot(OneDaemonTwoNodesCase):
@@ -19,6 +20,7 @@ class TestScreenshot(OneDaemonTwoNodesCase):
             net_agent_port=9877,
         )
         try:
+            wait_for_node_ready(remote, self.node_beta.short_name)
             for node in (self.node_alpha, self.node_beta):
                 vm = client.vms.create(
                     f"screenshot-{node.short_name}",
@@ -34,7 +36,7 @@ class TestScreenshot(OneDaemonTwoNodesCase):
                     with pytest.raises(VmNotRunning):
                         vm.screenshot_to_file(path)
                     assert not path.exists()
-                    _retry_start(vm)
+                    vm.start(wait=True)
 
                     def started(node: TestNode = node) -> bool:
                         return _qemu_count(node, f"screenshot-{node.short_name}") == 1

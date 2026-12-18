@@ -27,9 +27,9 @@ from contextlib import suppress
 
 import pytest
 from corvus_client import Client, ServerError
-from corvus_client._sync.vm import SyncVm
 from corvus_client.types import NodeDetails
 from corvus_test_harness import OneDaemonTwoNodesCase, TestNode, TwoDaemonsCase
+from corvus_test_harness.inner import wait_for_node_ready
 
 
 def _qemu_count(node: TestNode, vm_name: str) -> int:
@@ -62,28 +62,6 @@ def _poll_until(
             return
         time.sleep(poll_sec)
     raise AssertionError(f"{msg} (waited {timeout_sec}s)")
-
-
-def _retry_start(vm: SyncVm, *, attempts: int = 30, sleep_sec: float = 1.0) -> None:
-    """`vm.start()` tolerant of 'nodeagent unavailable' for a freshly
-    registered remote node.
-
-    `nodes.create` returns as soon as the row is persisted; the
-    per-node supervisor's first dial races with our follow-up
-    `vm.start`. Until the dial lands the start fails with
-    'nodeagent for node N unavailable'. Re-raise anything else.
-    """
-    last: ServerError | None = None
-    for _ in range(attempts):
-        try:
-            vm.start(wait=False)
-            return
-        except ServerError as e:
-            last = e
-            if "unavailable" not in str(e).lower():
-                raise
-            time.sleep(sleep_sec)
-    raise AssertionError(f"vm.start failed after {attempts} attempts: {last}")
 
 
 class TestTwoIndependentDaemons(TwoDaemonsCase):
@@ -145,7 +123,7 @@ class TestMultiNodeDispatch(OneDaemonTwoNodesCase):
                 cloud_init=False,
             )
             try:
-                _retry_start(alpha_vm)
+                alpha_vm.start(wait=True)
                 _poll_until(
                     lambda: _qemu_count(self.node_alpha, "mn-alpha-vm") == 1,
                     timeout_sec=15.0,
@@ -171,6 +149,7 @@ class TestMultiNodeDispatch(OneDaemonTwoNodesCase):
                     pass
 
             # ── Phase 2: VM on beta (the remote node) ─────────
+            wait_for_node_ready(remote, beta_name)
             beta_vm = client.vms.create(
                 "mn-beta-vm",
                 cpu_count=1,
@@ -181,7 +160,7 @@ class TestMultiNodeDispatch(OneDaemonTwoNodesCase):
                 cloud_init=False,
             )
             try:
-                _retry_start(beta_vm)
+                beta_vm.start(wait=True)
                 _poll_until(
                     lambda: _qemu_count(self.node_beta, "mn-beta-vm") == 1,
                     timeout_sec=15.0,

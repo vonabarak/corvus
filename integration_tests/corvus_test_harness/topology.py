@@ -33,6 +33,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,6 +75,16 @@ class NodeRole(enum.Enum):
 
     FULL_STACK = "full_stack"
     AGENTS_ONLY = "agents_only"
+
+
+@dataclass(frozen=True)
+class NodeSpec:
+    short_name: str
+    role: NodeRole = NodeRole.FULL_STACK
+    ca_key: str = "shared"
+    cpu_count: int = 8
+    ram: int = 8589934592  # 8 GiB
+    extra_shared_dirs: tuple[tuple[str, str, bool], ...] = ()
 
 
 class NoDaemonOnNodeError(RuntimeError):
@@ -317,8 +329,20 @@ class Topology:
             return
         self._finalized = True
 
-        for name, cid in self._log_nodes.items():
-            logs.collect_node_logs(self.crv, self.log_directory / name, name, cid)
+        if self._log_nodes:
+            with ThreadPoolExecutor(max_workers=len(self._log_nodes)) as pool:
+                jobs = [
+                    pool.submit(
+                        logs.collect_node_logs,
+                        self.crv,
+                        self.log_directory / name,
+                        name,
+                        cid,
+                    )
+                    for name, cid in self._log_nodes.items()
+                ]
+                for job in jobs:
+                    job.result()
 
         # Tear down in reverse: clients first (cap drops), then relays,
         # then nodes. ExitStack handles the relays; we close clients and
@@ -333,10 +357,10 @@ class Topology:
         self._stack.__exit__(None, None, None)
 
         if leak_on_failure:
-            if self._nodes:
-                names = " ".join(node.name for node in self._nodes)
+            if self._log_nodes:
+                names = " ".join(self._log_nodes)
                 print(
-                    f"[harness] leaving {len(self._nodes)} node(s) alive for inspection: {names}\n"
+                    f"[harness] preserving attempted nodes for inspection: {names}\n"
                     f"[harness] clean up manually with: `make integration-tests-clean` or `for n in {names}; do crv vm delete $n; done`"
                 )
             return
@@ -348,17 +372,12 @@ class Topology:
         # cleanup tight; we don't care about an orderly guest shutdown
         # for a doomed test node.
         cleanup_errors: list[str] = []
-        for node in self._nodes:
-            try:
-                self.crv.vm_stop(node.name, wait=True, timeout_sec=10)
-            except CrvError as e:
-                # Already-stopped is fine; anything else is unexpected.
-                if "not running" not in str(e).lower():
-                    cleanup_errors.append(f"stop {node.name}: {e}")
-            try:
-                self.crv.vm_delete(node.name)
-            except CrvError as e:
-                cleanup_errors.append(f"delete {node.name}: {e}")
+        if self._nodes:
+            with ThreadPoolExecutor(max_workers=len(self._nodes)) as pool:
+                for errors in pool.map(
+                    self._stop_and_delete, (n.name for n in self._nodes)
+                ):
+                    cleanup_errors.extend(errors)
         if cleanup_errors:
             raise RuntimeError(
                 (
@@ -379,13 +398,27 @@ class Topology:
         except Exception:
             pass
 
+    def _stop_and_delete(self, name: str) -> list[str]:
+        errors = []
+        try:
+            self.crv.vm_stop(name, wait=True, timeout_sec=10)
+        except Exception as error:
+            if not (
+                isinstance(error, CrvError) and "not running" in str(error).lower()
+            ):
+                errors.append(f"stop {name}: {error!r}")
+        try:
+            self.crv.vm_delete(name)
+        except Exception as error:
+            errors.append(f"delete {name}: {error!r}")
+        return errors
+
     # ---- CA + cert deploy ----------------------------------------------------
 
     def init_cas(self, keys: tuple[str, ...]) -> None:
         """Build one :class:`CaContext` per key in *keys*.
 
-        Called by the case fixture before any ``add()``; the
-        keys must match whatever ``add(ca_key=…)`` will reference.
+        Called by the case fixture before ``boot_nodes()``. The keys must match the node specs.
         Typical shapes:
 
         * ``("shared",)`` — SingleNodeCase, OneDaemonTwoNodesCase.
@@ -485,26 +518,55 @@ class Topology:
 
     # ---- node creation ----------------------------------------------------
 
-    def add(
-        self,
-        short_name: str,
-        *,
-        cpu_count: int = 8,
-        ram: int = 8589934592,  # 8Gb
-        extra_shared_dirs: list[tuple[str, str, bool]] | None = None,
-        role: NodeRole = NodeRole.FULL_STACK,
-        ca_key: str = "shared",
-    ) -> TestNode:
-        """Add one node to the topology and return its handle.
+    def boot_nodes(self, specs: Sequence[NodeSpec]) -> None:
+        """Boot the declared nodes concurrently and publish them in declaration order."""
+        if len({spec.short_name for spec in specs}) != len(specs):
+            raise ValueError("Topology node names must be unique")
+        if self._log_nodes or self._nodes:
+            raise RuntimeError("A topology can only boot one batch of nodes")
+        if not specs:
+            return
+        names = [
+            f"{RESOURCE_PREFIX}-{self.class_name}-{self.run_id}-{spec.short_name}"
+            for spec in specs
+        ]
+        for name, spec in zip(names, specs, strict=True):
+            self._log_nodes[name] = None
+            logs.register_node(self.class_name, name, spec.short_name)
 
-        `extra_shared_dirs` is a list of `(host_path, tag, read_only)`
-        tuples; each becomes an additional sharedDir on the node.
-        """
-        node_name = f"{RESOURCE_PREFIX}-{self.class_name}-{self.run_id}-{short_name}"
+        cids: list[int] = []
+        errors: list[str] = []
+        with ThreadPoolExecutor(max_workers=len(specs)) as pool:
+            jobs = [
+                pool.submit(self._boot_node, name, spec)
+                for name, spec in zip(names, specs, strict=True)
+            ]
+            for name, job in zip(names, jobs, strict=True):
+                try:
+                    cid = job.result()
+                except Exception as error:
+                    errors.append(f"{name}: {error!r}")
+                else:
+                    self._log_nodes[name] = cid
+                    cids.append(cid)
+        if errors:
+            raise RuntimeError("Topology boot failed:\n" + "\n".join(errors))
+
+        for name, spec, cid in zip(names, specs, cids, strict=True):
+            relay = self._stack.enter_context(VsockTcpRelay.start(cid))
+            self._nodes.append(
+                TestNode(
+                    name=name,
+                    short_name=spec.short_name,
+                    cid=cid,
+                    relay=relay,
+                    role=spec.role,
+                    ca_key=spec.ca_key,
+                )
+            )
+
+    def _boot_node(self, node_name: str, spec: NodeSpec) -> int:
         overlay_name = f"{node_name}-rootfs"
-        self._log_nodes[node_name] = None
-        logs.register_node(self.class_name, node_name, short_name)
-
         shared_dirs: list[dict[str, object]] = [
             {
                 "path": str(self.host_binary.bin_dir),
@@ -538,7 +600,7 @@ class Topology:
                     "readOnly": True,
                 }
             )
-        for host_path, tag, read_only in extra_shared_dirs or []:
+        for host_path, tag, read_only in spec.extra_shared_dirs:
             shared_dirs.append(
                 {
                     "path": host_path,
@@ -572,8 +634,8 @@ class Topology:
             "vms": [
                 {
                     "name": node_name,
-                    "cpuCount": cpu_count,
-                    "ram": format_size(ram),
+                    "cpuCount": spec.cpu_count,
+                    "ram": format_size(spec.ram),
                     # The integration-test image bakes the harness's
                     # SSH key into /home/corvus/.ssh/authorized_keys at
                     # build time, so we don't need cloud-init at apply
@@ -583,7 +645,7 @@ class Topology:
                     "cloudInit": False,
                     "guestAgent": True,
                     "headless": True,
-                    "description": f"Corvus integration test node ({short_name})",
+                    "description": f"Corvus integration test node ({spec.short_name})",
                     "drives": [
                         {
                             "disk": overlay_name,
@@ -652,26 +714,14 @@ class Topology:
         # daemon readiness is checked inside `TestNode.client()`.
         self.crv.vm_start(node_name, wait=True)
 
-        # Resolve the node's permanent VSOCK CID and spin the relay.
+        # Resolve the node's permanent VSOCK CID for SSH and the relay.
         details = self.crv.vm_show(node_name)
         cid = details.get("vsock_cid")
         if not isinstance(cid, int) or cid <= 2:
             raise RuntimeError(
                 f"Node {node_name} has no usable VSOCK CID (got {cid!r}). Check the outer Corvus version supports vsock allocation."
             )
-        self._log_nodes[node_name] = cid
-        relay = self._stack.enter_context(VsockTcpRelay.start(cid))
-        test_node = TestNode(
-            name=node_name,
-            short_name=short_name,
-            cid=cid,
-            relay=relay,
-            role=role,
-            ca_key=ca_key,
-        )
-        self._nodes.append(test_node)
-        # QGA can respond before SSH has host keys or accepts authentication.
-        # Register first so failed readiness retains the node for inspection.
+        # QGA can respond before SSH accepts authentication.
         shell = NodeShell(cid=cid, user="corvus", key_path=HOST_TEST_KEY_PATH)
         shell.wait_ready()
         if self.attach_source:
@@ -680,7 +730,7 @@ class Topology:
                 "(sudo mkdir -p /mnt/corvus && "
                 "sudo mount -t virtiofs -o ro corvus_src /mnt/corvus)"
             )
-        return test_node
+        return cid
 
     # ---- convenience -----------------------------------------------------
 

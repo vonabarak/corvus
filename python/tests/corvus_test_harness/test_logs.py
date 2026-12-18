@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from threading import Barrier, Event
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,7 +13,8 @@ from corvus_test_harness.host_binary import HostBinary
 from corvus_test_harness.images import ImageReady
 from corvus_test_harness.outer import Crv
 from corvus_test_harness.ssh import NodeShell
-from corvus_test_harness.topology import Topology
+from corvus_test_harness.topology import NodeSpec, Topology
+from corvus_test_harness.transport import VsockTcpRelay
 
 
 @pytest.fixture(autouse=True)
@@ -146,7 +148,8 @@ def test_topology_collects_before_cleanup_once(
     monkeypatch.setattr(logs, "collect_node_logs", collect)
     topology.finalize(leak_on_failure=leak)
     topology.finalize(leak_on_failure=leak)
-    assert events[:3] == ["node", "partial-node", "close"]
+    assert set(events[:2]) == {"node", "partial-node"}
+    assert events[2] == "close"
     assert events.count("node") == 1
     assert ("stop" in events) is not leak
     assert crv.vm_delete.called is not leak
@@ -215,3 +218,69 @@ def test_xdist_workers_share_controller_directory(tmp_path: Path) -> None:
     directory = directories.pop()
     assert Path(directory).parent == tmp_path / "logs"
     assert f"test-node logs: {directory}" in result.stdout
+
+
+@pytest.mark.parametrize("fail_boot", [False, True])
+def test_topology_batches_boot_and_cleanup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fail_boot: bool
+) -> None:
+    crv = MagicMock(spec=Crv)
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    topology = Topology(
+        crv,
+        MagicMock(spec=ImageReady),
+        MagicMock(spec=HostBinary),
+        class_name="TestBatch",
+        network_name="network",
+    )
+    boot_barrier = Barrier(2, timeout=5)
+    stop_barrier = Barrier(2, timeout=5)
+    beta_booted = Event()
+    stop_started: set[str] = set()
+    collected: set[str] = set()
+
+    def boot(name: str, spec: NodeSpec) -> int:
+        boot_barrier.wait()
+        if spec.short_name == "beta":
+            beta_booted.set()
+            return 42
+        assert beta_booted.wait(timeout=5)
+        if fail_boot:
+            raise RuntimeError("alpha SSH failed")
+        return 43
+
+    def collect(crv: Crv, directory: Path, name: str, cid: int | None) -> None:
+        collected.add(name)
+
+    def stop(name: str, *, wait: bool, timeout_sec: int) -> None:
+        assert collected == set(topology._log_nodes)
+        stop_started.add(name)
+        stop_barrier.wait()
+        if name.endswith("-alpha"):
+            raise subprocess.TimeoutExpired("stop", timeout_sec)
+
+    def delete(name: str) -> None:
+        assert name in stop_started
+
+    crv.vm_stop.side_effect = stop
+    crv.vm_delete.side_effect = delete
+    monkeypatch.setattr(topology, "_boot_node", boot)
+    monkeypatch.setattr(VsockTcpRelay, "start", MagicMock())
+    monkeypatch.setattr(logs, "collect_node_logs", collect)
+    specs = [NodeSpec("alpha"), NodeSpec("beta")]
+    if fail_boot:
+        with pytest.raises(RuntimeError, match="alpha SSH failed"):
+            topology.boot_nodes(specs)
+        assert list(topology._log_nodes.values()) == [None, 42]
+        topology.finalize(leak_on_failure=True)
+        assert collected == set(topology._log_nodes)
+        crv.vm_stop.assert_not_called()
+        crv.vm_delete.assert_not_called()
+    else:
+        topology.boot_nodes(specs)
+        assert [node.short_name for node in topology.nodes] == ["alpha", "beta"]
+        assert [node.cid for node in topology.nodes] == [43, 42]
+        with pytest.raises(RuntimeError, match=r"stop .*alpha: TimeoutExpired"):
+            topology.finalize(leak_on_failure=False)
+        assert crv.vm_delete.call_count == 2
+    assert topology._cert_root.is_dir()

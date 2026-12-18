@@ -38,7 +38,7 @@ import pytest
 
 from . import base_images as _base_images
 from .ssh import HOST_TEST_KEY_PATH, VmShell
-from .topology import NodeRole, Topology
+from .topology import NodeRole, NodeSpec, Topology
 
 if TYPE_CHECKING:
     from corvus_client import Client, types
@@ -181,23 +181,17 @@ class IntegrationTestCase:
                 class_name=cls.__name__,
                 network_name=session_test_network,
             ).__enter__()
-            # Build the per-class CA(s) first so add() can stash
-            # the right CA key on each TestNode. Sorting de-duped
-            # keys keeps the init order stable for log output.
-            ca_keys = tuple(sorted({cls._ca_key_for(name) for name in cls.NODES}))
+            specs = [
+                NodeSpec(name, role=cls._node_role(name), ca_key=cls._ca_key_for(name))
+                for name in cls.NODES
+            ]
+            ca_keys = tuple(sorted({spec.ca_key for spec in specs}))
             topology.init_cas(ca_keys)
             sys.stderr.write(
-                f"[harness] booting class topology for {cls.__qualname__} ({len(cls.NODES)} node(s), {len(ca_keys)} CA(s))\n"
+                f"[harness] booting class topology for {cls.__qualname__} ({len(specs)} node(s), {len(ca_keys)} CA(s))\n"
             )
             sys.stderr.flush()
-            # Phase 1: bring every VM up. No cert deploys yet —
-            # add() just stashes role + ca_key.
-            for short_name in cls.NODES:
-                topology.add(
-                    short_name,
-                    role=cls._node_role(short_name),
-                    ca_key=cls._ca_key_for(short_name),
-                )
+            topology.boot_nodes(specs)
             # Phase 2: mint + push cert trios, enable + start the
             # inner services. Each FULL_STACK node also lands a
             # host-side client cert dir on its TestNode so the
