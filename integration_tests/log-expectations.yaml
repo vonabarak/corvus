@@ -642,12 +642,8 @@ classes:
           warnings: 0
           errors: 0
         corvus-nodeagent.log:
-          warnings: 1
+          warnings: 0
           errors: 0
-          variable_warnings:
-          - regex: 'qga event=status_probe_failed .* vm_id=3 origin=periodic runtime_generation=1
-              lifecycle_revision=1 '
-            count: 1
         corvus.log:
           warnings: 0
           errors: 0
@@ -952,12 +948,8 @@ classes:
           warnings: 0
           errors: 0
         corvus-nodeagent.log:
-          warnings: 1
+          warnings: 0
           errors: 0
-          variable_warnings:
-          - regex: 'qga event=status_probe_failed .* vm_id=5 origin=periodic runtime_generation=1
-              lifecycle_revision=1 '
-            count: 1
         corvus.log:
           warnings: 0
           errors: 0
