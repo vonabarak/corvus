@@ -16,17 +16,15 @@ import Capnp (export)
 import qualified Capnp.Gen.Streams as CGS
 import qualified Capnp.Gen.Task as CGT
 import Capnp.Rpc.Server (SomeServer)
-import Control.Concurrent (forkIO, throwTo)
 import Control.Concurrent.STM (atomically, modifyTVar', writeTVar)
-import Control.Monad (void, when)
-import Corvus.Action (TaskCancelledException (..))
+import Control.Monad (when)
 import Corvus.Handlers (handleTaskList, handleTaskListChildren, handleTaskShow)
 import Corvus.Model (TaskResult (TaskRunning))
 import Corvus.Protocol (Response (..))
 import Corvus.Protocol.Task (TaskInfo (..))
 import Corvus.Rpc.Common (handleParsed, throwError, throwWireError)
 import Corvus.Rpc.Streams (EmptyHandle (..), callSink)
-import Corvus.Types (ServerState (..), lookupTaskCancelToken, lookupTaskThread)
+import Corvus.Types (ServerState (..), lookupTaskCancelToken)
 import Corvus.Wire.Enums
   ( fromCapnpTaskResult
   , fromCapnpTaskSubsystem
@@ -115,14 +113,8 @@ instance CGT.TaskManager'server_ TaskManagerCap where
       handle <- export @CGS.Handle sup EmptyHandle
       pure CGT.TaskManager'subscribe'results {CGT.handle = handle}
 
-  -- Best-effort cancel: flip the cooperative token (honoured at
-  -- subtask boundaries + long-loop checkpoints and by the
-  -- finalizer's terminal-state classification) and, for a worker
-  -- blocked in an in-flight RPC, hard-interrupt it with a
-  -- 'TaskCancelledException'. The throwTo is forked so this RPC
-  -- returns once the request is recorded, not once the task stops.
-  -- Report tasks without an active cancellation token instead of
-  -- claiming that an untracked or already-finished task was cancelled.
+  -- The root action watches its token and interrupts any in-flight wait.
+  -- This RPC returns once cancellation is requested.
   taskManager'cancel (TaskManagerCap st _) =
     handleParsed $ \CGT.TaskManager'cancel'params {CGT.taskId = tid} -> do
       mTok <- lookupTaskCancelToken st tid
@@ -130,10 +122,6 @@ instance CGT.TaskManager'server_ TaskManagerCap where
         Just active -> pure active
         Nothing -> throwWireError InvalidTransition "Task is not active in this daemon; cancellation was not requested"
       atomically (writeTVar tok True)
-      mTh <- lookupTaskThread st tid
-      case mTh of
-        Just th -> void $ forkIO $ throwTo th TaskCancelledException
-        Nothing -> pure ()
       pure CGT.TaskManager'cancel'results
 
 data TaskCap = TaskCap

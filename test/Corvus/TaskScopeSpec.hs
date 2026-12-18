@@ -1,6 +1,5 @@
 module Corvus.TaskScopeSpec (spec) where
 
-import Control.Concurrent (myThreadId)
 import Control.Concurrent.STM
 import Control.Exception (try)
 import Corvus.TaskScope
@@ -15,12 +14,8 @@ spec = describe "VM task-tree admission" $ do
     atomically $ writeTVar token True
     again <- atomically $ registerTask registry 1
     readTVarIO again `shouldReturn` True
-    thread <- myThreadId
-    atomically $ registerThread registry 1 thread
-    atomically (taskThread registry 1) `shouldReturn` Just thread
     atomically (finishTask registry 1)
     atomically ((== Nothing) <$> taskToken registry 1) `shouldReturn` True
-    atomically (taskThread registry 1) `shouldReturn` Nothing
   it "retains a finished root's token until its last worker scope leaves" $ do
     registry <- newTaskRegistry
     token <- atomically $ registerTask registry 1

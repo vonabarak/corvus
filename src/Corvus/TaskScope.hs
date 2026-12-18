@@ -7,9 +7,7 @@ module Corvus.TaskScope
   , VmRecoveryException (..)
   , newTaskRegistry
   , taskToken
-  , taskThread
   , registerTask
-  , registerThread
   , finishTask
   , withTaskScope
   , declarePlannedTaskVms
@@ -32,7 +30,6 @@ module Corvus.TaskScope
   , waitVmResetDrained
   ) where
 
-import Control.Concurrent (ThreadId)
 import Control.Concurrent.STM
 import Control.Exception (Exception, bracket, bracket_)
 import Control.Monad (forM_, when)
@@ -42,7 +39,7 @@ import qualified Data.Set as Set
 import Data.Text (Text)
 
 -- These are task/VM database identities, not runtime fencing tokens.
-data Root = Root (TVar Bool) (Maybe ThreadId) Int Bool (Set.Set Int64)
+data Root = Root (TVar Bool) Int Bool (Set.Set Int64)
 data Recovery = Recovery Int64 Bool Bool (Maybe Int64)
 
 -- Recovery owner, reset currently executing, nodeagent drain confirmed.
@@ -58,33 +55,22 @@ registerTask :: TaskRegistry -> Int64 -> STM (TVar Bool)
 registerTask (TaskRegistry var _) root = do
   Registry roots gates <- readTVar var
   case Map.lookup root roots of
-    Just (Root token _ _ _ _) -> pure token
+    Just (Root token _ _ _) -> pure token
     Nothing -> do
       token <- newTVar False
-      writeTVar var (Registry (Map.insert root (Root token Nothing 0 False Set.empty) roots) gates)
+      writeTVar var (Registry (Map.insert root (Root token 0 False Set.empty) roots) gates)
       pure token
-
-registerThread :: TaskRegistry -> Int64 -> ThreadId -> STM ()
-registerThread registry@(TaskRegistry var _) root thread = do
-  _ <- registerTask registry root
-  Registry roots gates <- readTVar var
-  writeTVar var (Registry (Map.adjust (\(Root token _ n done vms) -> Root token (Just thread) n done vms) root roots) gates)
 
 taskToken :: TaskRegistry -> Int64 -> STM (Maybe (TVar Bool))
 taskToken (TaskRegistry var _) root = do
   Registry roots _ <- readTVar var
-  pure $ (\(Root token _ _ _ _) -> token) <$> Map.lookup root roots
-
-taskThread :: TaskRegistry -> Int64 -> STM (Maybe ThreadId)
-taskThread (TaskRegistry var _) root = do
-  Registry roots _ <- readTVar var
-  pure $ Map.lookup root roots >>= \(Root _ thread _ _ _) -> thread
+  pure $ (\(Root token _ _ _) -> token) <$> Map.lookup root roots
 
 -- Retain dependencies and cancellation tokens until the last child scope exits.
 finishTask :: TaskRegistry -> Int64 -> STM ()
 finishTask (TaskRegistry var _) root = do
   Registry roots gates <- readTVar var
-  let completed = Map.update (\(Root token thread n _ vms) -> if n == 0 then Nothing else Just (Root token thread n True vms)) root roots
+  let completed = Map.update (\(Root token n _ vms) -> if n == 0 then Nothing else Just (Root token n True vms)) root roots
   writeTVar var (settle completed gates)
 
 associateTaskVms :: TaskRegistry -> Int64 -> [Int64] -> STM ()
@@ -94,7 +80,7 @@ associateTaskVms registry@(TaskRegistry var _) root vms = do
   forM_ vms $ \vm -> case Map.lookup vm gates of
     Just (Recovery owner active _ _) | owner /= root || not active -> throwSTM (VmRecoveryException "VM reset or recovery is in progress")
     _ -> pure ()
-  writeTVar var (Registry (Map.adjust (\(Root token thread n done deps) -> Root token thread n done (Set.union deps (Set.fromList vms))) root roots) gates)
+  writeTVar var (Registry (Map.adjust (\(Root token n done deps) -> Root token n done (Set.union deps (Set.fromList vms))) root roots) gates)
 
 withTaskScope :: TaskRegistry -> Int64 -> IO a -> IO a
 withTaskScope registry@(TaskRegistry var _) root = bracket_ enter leave
@@ -102,10 +88,10 @@ withTaskScope registry@(TaskRegistry var _) root = bracket_ enter leave
     enter = atomically $ do
       _ <- registerTask registry root
       Registry roots gates <- readTVar var
-      writeTVar var (Registry (Map.adjust (\(Root token thread n done deps) -> Root token thread (n + 1) done deps) root roots) gates)
+      writeTVar var (Registry (Map.adjust (\(Root token n done deps) -> Root token (n + 1) done deps) root roots) gates)
     leave = atomically $ do
       Registry roots gates <- readTVar var
-      let remaining = Map.update (\(Root token thread n done deps) -> if n == 1 && done then Nothing else Just (Root token thread (n - 1) done deps)) root roots
+      let remaining = Map.update (\(Root token n done deps) -> if n == 1 && done then Nothing else Just (Root token (n - 1) done deps)) root roots
       writeTVar var (settle remaining gates)
 
 -- Atomic with dependency registration: work is either cancelled by this reset
@@ -117,7 +103,7 @@ beginVmReset registry@(TaskRegistry var _) root vm = do
   case Map.lookup vm gates of
     Just (Recovery _ True _ _) -> throwSTM (VmRecoveryException "A reset is already in progress for this VM")
     _ -> pure ()
-  forM_ (Map.toList roots) $ \(other, Root token _ _ _ deps) ->
+  forM_ (Map.toList roots) $ \(other, Root token _ _ deps) ->
     when (other /= root && Set.member vm deps) (writeTVar token True)
   writeTVar var (Registry roots (Map.insert vm (Recovery root True False Nothing) gates))
 
@@ -144,7 +130,7 @@ settle :: Map.Map Int64 Root -> Map.Map Int64 Recovery -> Registry
 settle roots gates = Registry roots (Map.filterWithKey keep gates)
   where
     keep vm (Recovery owner active drained _) = active || not drained || any (blocks vm owner) (Map.toList roots)
-    blocks vm owner (root, Root _ _ _ _ deps) = root /= owner && Set.member vm deps
+    blocks vm owner (root, Root _ _ _ deps) = root /= owner && Set.member vm deps
 
 -- | Snapshot dependencies while retaining the original root cancellation flag.
 taskVms :: TaskRegistry -> Int64 -> STM ([Int64], Bool)
@@ -152,7 +138,7 @@ taskVms (TaskRegistry var _) root = do
   Registry roots _ <- readTVar var
   case Map.lookup root roots of
     Nothing -> pure ([], True)
-    Just (Root token _ _ _ deps) -> do
+    Just (Root token _ _ deps) -> do
       cancelled <- readTVar token
       pure (Set.toList deps, cancelled)
 
@@ -168,7 +154,7 @@ ownsVmReset (TaskRegistry var _) root vm = do
 waitVmTasks :: TaskRegistry -> Int64 -> Int64 -> STM ()
 waitVmTasks (TaskRegistry var _) owner vm = do
   Registry roots _ <- readTVar var
-  check $ all (\(root, Root _ _ _ _ deps) -> root == owner || Set.notMember vm deps) (Map.toList roots)
+  check $ all (\(root, Root _ _ _ deps) -> root == owner || Set.notMember vm deps) (Map.toList roots)
 
 waitVmResetDrained :: TaskRegistry -> Int64 -> Int64 -> STM ()
 waitVmResetDrained registry@(TaskRegistry var _) root vm = do
@@ -215,7 +201,7 @@ declarePlannedTaskVms :: TaskRegistry -> Int64 -> [Int64] -> STM ()
 declarePlannedTaskVms registry@(TaskRegistry var _) root vms = do
   _ <- registerTask registry root
   Registry roots gates <- readTVar var
-  writeTVar var (Registry (Map.adjust (\(Root token thread n done deps) -> Root token thread n done (Set.union deps (Set.fromList vms))) root roots) gates)
+  writeTVar var (Registry (Map.adjust (\(Root token n done deps) -> Root token n done (Set.union deps (Set.fromList vms))) root roots) gates)
 
 -- Retain touched hosts beyond individual task lifetimes: exported child
 -- capabilities can outlive their parent RPC. A reset fences every such host.

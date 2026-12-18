@@ -13,16 +13,21 @@
 -- recording wiring honest.
 module Corvus.TaskRecordingSpec (spec) where
 
+import Control.Concurrent (MVar, newEmptyMVar, putMVar, readMVar, takeMVar, tryPutMVar)
+import Control.Concurrent.Async (poll, wait, withAsync)
 import Control.Concurrent.STM (atomically)
-import Control.Exception (throwIO)
+import Control.Exception (finally, throwIO)
+import Control.Monad (void)
 import Corvus.Action (Action (..), TaskCancelledException (..), runAction, runActionAsSubtask)
 import Corvus.Handlers.Vm (VmReset (..))
 import Corvus.Handlers.Vm.Snapshot (VmSnapshotCreate (..), VmSnapshotDelete (..), VmSnapshotRollback (..))
 import Corvus.OperationGuard
 import qualified Corvus.TaskScope as Scope
-import Corvus.Types (ServerState (ssOperations, ssTasks))
+import Corvus.Types (ServerState (ssDbPool, ssOperations, ssTasks))
+import Data.Maybe (isNothing)
 import qualified Data.Text as T
 import Database.Persist (selectList)
+import Database.Persist.Sql (fromSqlKey, runSqlPool)
 import System.Timeout (timeout)
 import Test.DSL.Core (runDb)
 import Test.Prelude
@@ -30,7 +35,7 @@ import Test.Prelude
 -- | A minimal Action that always cancels, used to exercise the
 -- cancellation finalize path in 'Corvus.Action.runAndFinalizeResult'
 -- (a 'TaskCancelledException' — from a cooperative checkpoint or the
--- hard @Task.cancel@ throwTo — must land the row as 'TaskCancelled',
+-- root cancellation watcher — must land the row as 'TaskCancelled',
 -- not 'TaskError').
 data CancelAction = CancelAction
 
@@ -47,6 +52,22 @@ instance Action ParentCancelAction where
   actionExecute ctx _ = do
     _ <- runActionAsSubtask ctx CancelAction
     ioError (userError "parent continued after child cancellation")
+
+data BlockedAction = BlockedAction [Int64] (MVar ()) (MVar ()) (IO ())
+
+instance Action BlockedAction where
+  actionSubsystem _ = SubSystem
+  actionCommand _ = "blocked-test"
+  actionVmDependencies _ (BlockedAction vms _ _ _) = pure vms
+  actionExecute _ (BlockedAction _ ready release cleanup) =
+    (putMVar ready () >> readMVar release >> pure RespOk) `finally` cleanup
+
+newtype BlockedParent = BlockedParent BlockedAction
+
+instance Action BlockedParent where
+  actionSubsystem _ = SubSystem
+  actionCommand _ = "blocked-parent-test"
+  actionExecute ctx (BlockedParent child) = runActionAsSubtask ctx child
 
 spec :: Spec
 spec = sequential $ withTestDb $ do
@@ -158,6 +179,50 @@ spec = sequential $ withTestDb $ do
           atomically (Scope.vmIsRecovering registry ident) `shouldReturn` True
         pure RespOk
       pure ()
+
+    testCase "reset interrupts every blocked dependent task and waits for cleanup" $ do
+      ident <- insertVm "reset-interrupts" VmRunning
+      _ <- withState $ \state -> do
+        let registry = ssTasks state
+        firstReady <- newEmptyMVar
+        secondReady <- newEmptyMVar
+        unrelatedReady <- newEmptyMVar
+        blocked <- newEmptyMVar
+        unrelatedRelease <- newEmptyMVar
+        cleaning <- newEmptyMVar
+        finishCleanup <- newEmptyMVar
+        let first = BlockedParent (BlockedAction [ident] firstReady blocked (putMVar cleaning () >> takeMVar finishCleanup))
+            second = BlockedParent (BlockedAction [ident] secondReady blocked (pure ()))
+            unrelated = BlockedAction [] unrelatedReady unrelatedRelease (pure ())
+            releaseWaiters = do
+              void $ tryPutMVar blocked ()
+              void $ tryPutMVar finishCleanup ()
+        withAsync (runAction state "first" first) $ \a ->
+          withAsync (runAction state "second" second) $ \b ->
+            withAsync (runAction state "unrelated" unrelated) $ \c -> flip finally releaseWaiters $ do
+              let cancelled = RespError "Cancelled by operator"
+              timeout 5000000 (mapM_ takeMVar [firstReady, secondReady, unrelatedReady]) `shouldReturn` Just ()
+              reset <- timeout 5000000 $ runAction state "reset" (VmReset ident)
+              case reset of
+                Just (RespError err) -> err `shouldSatisfy` T.isInfixOf "nodeagent unavailable"
+                other -> expectationFailure ("unexpected reset result: " ++ show other)
+              timeout 5000000 (takeMVar cleaning) `shouldReturn` Just ()
+              timeout 5000000 (wait b) `shouldReturn` Just cancelled
+              fmap isNothing (poll c) `shouldReturn` True
+              -- Simulate nodeagent drain while the first task still owns its scope.
+              rows <- runSqlPool (selectList [] []) (ssDbPool state)
+              case filter ((== "reset") . taskCommand . entityVal) rows of
+                [Entity resetKey _] -> atomically $ Scope.confirmVmDrain registry (fromSqlKey resetKey) ident
+                _ -> expectationFailure "expected one reset task"
+              atomically (Scope.vmIsRecovering registry ident) `shouldReturn` True
+              putMVar finishCleanup ()
+              timeout 5000000 (wait a) `shouldReturn` Just cancelled
+              atomically (Scope.vmIsRecovering registry ident) `shouldReturn` False
+              putMVar unrelatedRelease ()
+              timeout 5000000 (wait c) `shouldReturn` Just RespOk
+        pure RespOk
+      rows <- runDb (selectList [] [])
+      liftIO $ length (filter ((== TaskCancelled) . taskResult . entityVal) rows) `shouldBe` 4
 
     testCase "nested cancellation unwinds and records both tasks as cancelled" $ do
       _ <- withState (\st -> runAction st "alice" ParentCancelAction)

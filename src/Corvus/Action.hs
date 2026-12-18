@@ -63,8 +63,9 @@ where
 
 import qualified Capnp as C
 import qualified Capnp.Gen.Streams as CGS
-import Control.Concurrent (forkIO, myThreadId)
-import Control.Concurrent.STM (STM, atomically, modifyTVar', readTVar, readTVarIO, throwSTM)
+import Control.Concurrent (forkIO, myThreadId, throwTo)
+import Control.Concurrent.Async (withAsync)
+import Control.Concurrent.STM (STM, atomically, check, modifyTVar', readTVar, readTVarIO, throwSTM)
 import Control.Exception (SomeException, bracket_, fromException, mask, throwIO, try, tryJust)
 import Control.Monad (unless, when)
 import Control.Monad.Logger (logInfoN)
@@ -261,8 +262,6 @@ runAction state clientName action = do
     Nothing -> do
       taskKey <- createTaskRecord state clientName action Nothing
       _ <- newTaskCancelToken state (fromSqlKey taskKey)
-      tid <- myThreadId
-      registerTaskThread state (fromSqlKey taskKey) tid
       let ctx = mkActionContext state taskKey clientName
       runAndFinalize state ctx action
 
@@ -277,7 +276,6 @@ runActionAsync state clientName action interimResponse = do
       taskKey <- createTaskRecord state clientName action Nothing
       _ <- newTaskCancelToken state (fromSqlKey taskKey)
       _ <- forkIO $ do
-        myThreadId >>= registerTaskThread state (fromSqlKey taskKey)
         let ctx = mkActionContext state taskKey clientName
         runAndFinalize_ state ctx action
       pure interimResponse
@@ -293,7 +291,6 @@ runActionAsyncWithId state clientName action mkInterimResponse = do
       taskKey <- createTaskRecord state clientName action Nothing
       _ <- newTaskCancelToken state (fromSqlKey taskKey)
       _ <- forkIO $ do
-        myThreadId >>= registerTaskThread state (fromSqlKey taskKey)
         let ctx = mkActionContext state taskKey clientName
         runAndFinalize_ state ctx action
       pure $ mkInterimResponse (fromSqlKey taskKey)
@@ -396,13 +393,23 @@ runAndFinalizeResult :: (Action a) => ServerState -> ActionContext -> a -> IO (E
 runAndFinalizeResult state ctx action = mask $ \restore -> do
   let taskKey = acTaskId ctx
       pool = ssDbPool state
-  result <- try (restore (executeWithOperationLeases ctx action))
+      execute = restore (executeWithOperationLeases ctx action)
+  result <-
+    try $
+      if taskKey == acRootTaskId ctx
+        then do
+          token <- newTaskCancelToken state (fromSqlKey taskKey)
+          worker <- myThreadId
+          -- Joining the watcher here keeps cancellation delivery within the
+          -- action's exception handler, before terminal task bookkeeping.
+          withAsync (atomically (readTVar token >>= check) >> throwTo worker TaskCancelledException) (const execute)
+        else execute
   finishTime <- getCurrentTime
   -- Was cancellation requested for this task tree? Read BEFORE
   -- unregistering, since the top-level task's token is dropped by
   -- 'unregisterTask' below.
   requested <- isCancelled ctx
-  -- Drop this task's cancel-token / thread entry. A no-op for
+  -- Drop this task's cancellation token. A no-op for
   -- subtasks (their ids were never registered — they share the
   -- parent's token), so it cleanly tears down only top-level tasks.
   unregisterTask state (fromSqlKey taskKey)

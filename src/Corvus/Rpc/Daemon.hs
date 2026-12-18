@@ -29,15 +29,15 @@ import qualified Capnp.Gen.Task as CGTask
 import qualified Capnp.Gen.Template as CGTmpl
 import qualified Capnp.Gen.Vm as CGVm
 import Capnp.Rpc.Server (SomeServer)
-import Control.Concurrent (myThreadId)
 import Control.Concurrent.Async (async)
-import Control.Exception (SomeException, try)
+import Control.Exception (tryJust)
 import Control.Monad (void)
 import Corvus.Action (Action (..), acApplySink, classifyResponse, createTaskRecord, mkActionContext, runAndFinalize)
 import Corvus.Handlers.Apply.Execute (ApplyAction (..))
 import Corvus.Handlers.Apply.Validation (handleApplyValidate)
 import Corvus.Handlers.Build (BuildPipelineAction (..), BuildSink)
 import Corvus.Handlers.Core (handlePing, handleShutdown, handleStatus)
+import Corvus.Logging (synchronousException)
 import Corvus.Model
 import Corvus.Protocol (Response (..))
 import qualified Corvus.Protocol.Apply as PA
@@ -54,7 +54,7 @@ import Corvus.Rpc.Task (newTaskManagerCap)
 import Corvus.Rpc.Template (newTemplateManagerCap)
 import Corvus.Rpc.Vm (newVmManagerCap)
 import Corvus.Schema.Apply (ApplyConfig)
-import Corvus.Types (ServerState (..), newTaskCancelToken, registerTaskThread)
+import Corvus.Types (ServerState (..), newTaskCancelToken)
 import Corvus.Wire.Apply (toCapnpApplyEvent, toCapnpApplyResult)
 import Corvus.Wire.Build (toCapnpBuildEvent)
 import Corvus.Wire.Common (toCapnpStatusInfo)
@@ -189,13 +189,12 @@ instance CGCorvus.Daemon'server_ DaemonCap where
           let pushEvent ev = do
                 let cev = toCapnpBuildEvent ev
                     params = CGS.BuildEventSink'push'params {CGS.event = cev}
-                _ <- try (callSink #push params sinkClient) :: IO (Either SomeException ())
+                _ <- tryJust synchronousException (callSink #push params sinkClient)
                 pure ()
               finalize ev = do
                 pushEvent ev
                 _ <-
-                  try (callSink #end CGS.BuildEventSink'end'params sinkClient)
-                    :: IO (Either SomeException ())
+                  tryJust synchronousException (callSink #end CGS.BuildEventSink'end'params sinkClient)
                 pure ()
               sink :: BuildSink
               sink = pushEvent
@@ -205,7 +204,6 @@ instance CGCorvus.Daemon'server_ DaemonCap where
               ctx = mkActionContext st taskKey cn
           _ <- newTaskCancelToken st tid
           void $ async $ do
-            myThreadId >>= registerTaskThread st tid
             resp <- runAndFinalize st ctx action
             case resp of
               RespBuildResult br -> finalize (PB.PipelineEnd br)
@@ -235,14 +233,12 @@ runApplyNonStreaming st cn cfg sinkCap = do
         let cev = toCapnpApplyEvent ev
             params = CGS.ApplyEventSink'push'params {CGS.event = cev}
         _ <-
-          try (callSink #push params sinkCap)
-            :: IO (Either SomeException ())
+          tryJust synchronousException (callSink #push params sinkCap)
         pure ()
       finalize ev = do
         pushEvent ev
         _ <-
-          try (callSink #end CGS.ApplyEventSink'end'params sinkCap)
-            :: IO (Either SomeException ())
+          tryJust synchronousException (callSink #end CGS.ApplyEventSink'end'params sinkCap)
         pure ()
   mErr <- actionValidate st action
   case mErr of
@@ -304,19 +300,16 @@ runApplyStreaming st cn cfg sinkCap = do
         let cev = toCapnpApplyEvent ev
             params = CGS.ApplyEventSink'push'params {CGS.event = cev}
         _ <-
-          try (callSink #push params sinkCap)
-            :: IO (Either SomeException ())
+          tryJust synchronousException (callSink #push params sinkCap)
         pure ()
       finalize ev = do
         pushEvent ev
         _ <-
-          try (callSink #end CGS.ApplyEventSink'end'params sinkCap)
-            :: IO (Either SomeException ())
+          tryJust synchronousException (callSink #end CGS.ApplyEventSink'end'params sinkCap)
         pure ()
       ctx = (mkActionContext st taskKey cn) {acApplySink = pushEvent}
   _ <- newTaskCancelToken st tid
   void $ async $ do
-    myThreadId >>= registerTaskThread st tid
     -- Use the common finalizer rather than maintaining a second task
     -- lifecycle here. In particular this preserves cancellation tokens,
     -- terminal progress events, and the `cancelled` result for streaming

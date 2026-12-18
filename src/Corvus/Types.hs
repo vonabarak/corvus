@@ -35,12 +35,10 @@ module Corvus.Types
 
     -- * Task cancellation registry
   , newTaskCancelToken
-  , registerTaskThread
   , unregisterTask
   , lookupTaskCancelToken
   , checkTaskCommit
   , checkTaskAdmission
-  , lookupTaskThread
 
     -- * Socket Buffer Types
   , SocketBuffer (..)
@@ -57,7 +55,6 @@ where
 import qualified Capnp as C
 import qualified Capnp.Gen.Streams as CGS
 import qualified Capnp.Gen.Vm as CGVm
-import Control.Concurrent (ThreadId)
 import Control.Concurrent.Async (Async)
 import Control.Concurrent.MVar (MVar, newMVar)
 import Control.Concurrent.STM (TVar, atomically, modifyTVar', newTVarIO, readTVar, readTVarIO, writeTVar)
@@ -503,18 +500,12 @@ vsockCidLockFor state nid = do
 newTaskCancelToken :: ServerState -> Int64 -> IO (TVar Bool)
 newTaskCancelToken state tid = atomically $ TaskScope.registerTask (ssTasks state) tid
 
-registerTaskThread :: ServerState -> Int64 -> ThreadId -> IO ()
-registerTaskThread state tid th = atomically $ TaskScope.registerThread (ssTasks state) tid th
-
 -- | Finishing a root retains its token until all registered scopes have exited.
 unregisterTask :: ServerState -> Int64 -> IO ()
 unregisterTask state tid = atomically $ TaskScope.finishTask (ssTasks state) tid
 
 lookupTaskCancelToken :: ServerState -> Int64 -> IO (Maybe (TVar Bool))
 lookupTaskCancelToken state tid = atomically $ TaskScope.taskToken (ssTasks state) tid
-
-lookupTaskThread :: ServerState -> Int64 -> IO (Maybe ThreadId)
-lookupTaskThread state tid = atomically $ TaskScope.taskThread (ssTasks state) tid
 
 --------------------------------------------------------------------------------
 -- Socket Buffer Types

@@ -148,8 +148,9 @@ The reset flow is:
 
 1. Before waiting for any ordinary resource, the daemon closes VM admission
    and requests cancellation of dependent root tasks, including their children
-   and later build/apply phases. Cancellation does not release their leases or
-   worker registrations: those remain until actual cleanup completes.
+   and later build/apply phases. The daemon interrupts active task workers,
+   including workers blocked on an RPC. Their leases and task scopes
+   remain until cleanup completes.
 2. The daemon conditionally increments `lifecycleRevision` and writes
    `stopping`, retaining `runtimeGeneration` while the old runtime may exist.
 3. It sends fenced `vmStopHard` to the source and every participating node,
