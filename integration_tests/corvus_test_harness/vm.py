@@ -39,7 +39,10 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
+from contextlib import suppress
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, TypedDict
@@ -219,7 +222,7 @@ class Vm:
                 cap.start(wait=self.wait_for_qga)
                 self._post_start()
         except BaseException:
-            self.__exit__(None, None, None)
+            self.__exit__(*sys.exc_info())
             raise
         return self
 
@@ -229,6 +232,15 @@ class Vm:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
+        if (
+            self.headless
+            and self._cap is not None
+            and isinstance(exc, (Exception, pytest.fail.Exception))
+            and not isinstance(exc, (pytest.exit.Exception, pytest.xfail.Exception))
+        ):
+            with suppress(Exception):
+                self._dump_serial_console(self._cap)
+
         # Idempotent, best-effort cleanup. Mirror of
         # `Topology.finalize` (`topology.py:111`).
         if self._cap is not None:
@@ -308,6 +320,31 @@ class Vm:
         return None
 
     # ---- internals ---------------------------------------------------------
+
+    def _dump_serial_console(self, cap: SyncVm) -> None:
+        output = bytearray()
+        try:
+            with cap.serial_console() as stream:
+                deadline = time.monotonic() + 3.0
+                # The initial replay arrives asynchronously. Once it arrives,
+                # stop after a short pause in the live output.
+                while (remaining := deadline - time.monotonic()) > 0:
+                    chunk = stream.read(
+                        timeout=min(remaining, 0.5) if output else remaining
+                    )
+                    if not chunk:
+                        break
+                    output.extend(chunk)
+        except Exception as error:
+            print(f"{self.name} serial console unavailable: {error}", file=sys.stderr)
+            if not output:
+                return
+
+        console = output.decode(errors="replace") or "(no output)"
+        print((
+            f"{self.name} serial console:\n"
+            f"{console}"
+        ), file=sys.stderr)
 
     def _derive_name(self) -> str:
         cls = type(self).__name__
@@ -573,6 +610,8 @@ class VmCloudInit(VmSsh):
     # already-baked image: it has to install packages, restart sshd,
     # etc. 5 min covers the slowest distros (FreeBSD).
     ssh_ready_timeout_sec: float = 300.0
+    cpu_count = 2
+    ram = 2147483648  # 2 Gb
 
     def __init__(
         self,

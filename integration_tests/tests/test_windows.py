@@ -287,7 +287,7 @@ class TestWindows(SingleNodeCase):
                     raise AssertionError(
                         f"guest-agent healthcheck did not renew across the cloud-init wait; observations={distinct!r} — Windows healthcheck-poller regression?"
                     )
-    
+
     # ---- virtiofs helpers --------------------------------------------------
 
     def _probe_share(self, vm: VmWindows, token: str) -> str | None:

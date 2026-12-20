@@ -8,16 +8,61 @@ from unittest.mock import MagicMock, call
 import pytest
 from corvus_test_harness import devnode_create as creation
 from corvus_test_harness import host_access as access
+from corvus_test_harness import host_network
 from corvus_test_harness.outer import Crv, CrvError, JsonObject
 
 
-def test_subnet_skips_overlapping_ranges() -> None:
+def test_subnet_skips_overlapping_ranges(monkeypatch: pytest.MonkeyPatch) -> None:
+    def ip(*args: str) -> list[JsonObject]:
+        if args == ("-4", "addr", "show"):
+            # The stale bridge is absent from Corvus and has no carrier.
+            return [
+                {
+                    "ifname": "corvus-br-nl",
+                    "operstate": "DOWN",
+                    "addr_info": [{"local": "10.91.0.1", "prefixlen": 24}],
+                }
+            ]
+        assert args == ("-4", "route", "show", "table", "all")
+        return [
+            {"dst": "default", "dev": "eth0"},
+            {"dst": "10.91.1.8/29", "dev": "tun0", "table": 200},
+        ]
+
+    monkeypatch.setattr(host_network, "_ip", ip)
     assert (
-        creation.pick_subnet([{"subnet": "10.91.0.0/23"}, {"subnet": "::/0"}])
-        == "10.91.2.0/24"
+        host_network.pick_subnet([{"subnet": "10.91.2.0/23"}, {"subnet": "::/0"}])
+        == "10.91.4.0/24"
     )
     with pytest.raises(RuntimeError, match="No free"):
-        creation.pick_subnet([{"subnet": "10.91.0.0/16"}])
+        host_network.pick_subnet([{"subnet": "10.91.0.0/16"}])
+
+
+@pytest.mark.parametrize("route_device", ["corvus-br-16", "corvus-br-nl"])
+def test_verify_network_checks_selected_route(
+    monkeypatch: pytest.MonkeyPatch, route_device: str
+) -> None:
+    def ip(*args: str) -> list[JsonObject]:
+        if args == ("-4", "addr", "show"):
+            return [
+                {
+                    "ifname": "corvus-br-16",
+                    "addr_info": [{"local": "10.91.0.1", "prefixlen": 24}],
+                }
+            ]
+        if args == ("-4", "route", "show", "table", "all"):
+            return [{"dst": "10.91.0.0/24", "dev": "corvus-br-16"}]
+        assert args == ("-4", "route", "get", "10.91.0.2")
+        return [{"dev": route_device}]
+
+    monkeypatch.setattr(host_network, "_ip", ip)
+    crv = MagicMock()
+    crv.network_list.return_value = [{"id": 42, "name": "test"}]
+    if route_device == "corvus-br-16":
+        host_network.verify_network(crv, "test", "10.91.0.0/24")
+    else:
+        with pytest.raises(RuntimeError, match=r"unexpected host route.*corvus-br-nl"):
+            host_network.verify_network(crv, "test", "10.91.0.0/24")
 
 
 def test_create_replaces_template_interface_before_start(
@@ -37,6 +82,8 @@ def test_create_replaces_template_interface_before_start(
     ]
     crv.network_list.return_value = [{"subnet": "10.91.0.0/24"}]
     monkeypatch.setattr(Crv, "autodetect", lambda: crv)
+    monkeypatch.setattr(host_network, "_ip", lambda *args: [])
+    monkeypatch.setattr(creation, "verify_network", lambda *args: None)
     monkeypatch.setattr(creation, "inner_binary", lambda: tmp_path / "bin/crv")
     monkeypatch.setattr(creation, "NodeShell", lambda **kwargs: shell)
     documents = []

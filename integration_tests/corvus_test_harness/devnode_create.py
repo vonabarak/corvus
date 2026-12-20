@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import ipaddress
 import json
 import shlex
 import subprocess
@@ -19,24 +18,9 @@ from .host_access import (
     state_lock,
     vm_state,
 )
-from .outer import Crv, CrvError, JsonObject
+from .host_network import allocation_lock, pick_subnet, verify_network
+from .outer import Crv, CrvError
 from .ssh import HOST_TEST_KEY_PATH, NodeShell
-
-
-def pick_subnet(networks: list[JsonObject]) -> str:
-    existing = [
-        ipaddress.ip_network(str(n["subnet"])) for n in networks if n.get("subnet")
-    ]
-    for octet in range(256):
-        candidate = ipaddress.ip_network(f"10.91.{octet}.0/24")
-        if all(
-            candidate.version != subnet.version or not candidate.overlaps(subnet)
-            for subnet in existing
-        ):
-            return str(candidate)
-    raise RuntimeError(
-        "No free dev-node subnet in 10.91.0.0/16; remove unused networks"
-    )
 
 
 def create(target: str, ssh_key: Path = HOST_TEST_KEY_PATH) -> None:
@@ -55,37 +39,42 @@ def create(target: str, ssh_key: Path = HOST_TEST_KEY_PATH) -> None:
     if not ssh_key.is_file():
         raise RuntimeError(f"SSH key missing: {ssh_key}")
     binary = inner_binary()
-    subnet = pick_subnet(crv.network_list())
     crv.run("template", "instantiate", "corvus-test-node", target)
     details = resolve_vm(crv, target, running=False)
     with state_lock(details):
         state = vm_state(details, create=True)
         name = f"corvus-dev-node-{details['id']}"
-        if any(network.get("name") == name for network in crv.network_list()):
-            raise RuntimeError(f"Network {name!r} already exists; refusing to adopt it")
-        # Record ownership before creation so cleanup also handles partial failures.
-        publish_metadata(
-            state,
-            {"vm_id": details["id"], "vm_name": target, "network": name},
-            filename="network.json",
-        )
-        document = {
-            "networks": [
-                {
-                    "name": name,
-                    "subnet": subnet,
-                    "dhcp": True,
-                    "nat": True,
-                    "autostart": True,
-                    "dnsServers": ["1.1.1.1", "8.8.8.8"],
-                }
-            ]
-        }
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as source:
-            json.dump(document, source)
-            source.flush()
-            crv.apply(source.name, wait=True)
-        crv.network_start(name)
+        with allocation_lock():
+            networks = crv.network_list()
+            if any(network.get("name") == name for network in networks):
+                raise RuntimeError(
+                    f"Network {name!r} already exists; refusing to adopt it"
+                )
+            # Record ownership before creation so cleanup also handles partial failures.
+            publish_metadata(
+                state,
+                {"vm_id": details["id"], "vm_name": target, "network": name},
+                filename="network.json",
+            )
+            subnet = pick_subnet(networks)
+            document = {
+                "networks": [
+                    {
+                        "name": name,
+                        "subnet": subnet,
+                        "dhcp": True,
+                        "nat": True,
+                        "autostart": True,
+                        "dnsServers": ["1.1.1.1", "8.8.8.8"],
+                    }
+                ]
+            }
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as source:
+                json.dump(document, source)
+                source.flush()
+                crv.apply(source.name, wait=True)
+            crv.network_start(name)
+            verify_network(crv, name, subnet)
         interfaces = details.get("net_ifs")
         if not isinstance(interfaces, list):
             raise RuntimeError("Outer daemon returned invalid network interfaces")

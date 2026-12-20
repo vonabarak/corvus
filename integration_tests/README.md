@@ -389,8 +389,10 @@ Class teardown collects node journals concurrently before closing clients and
 VSOCK relays. On success, each VM is stopped and deleted concurrently with its
 siblings, which also removes the ephemeral overlays. The harness then deletes
 the per-class cert tree.
-Successful session teardown stops and deletes the `corvus-it-session-*`
-network.
+Successful session teardown stops the `corvus-it-session-*` network,
+verifies that the host bridge is gone, and deletes the network record.
+The session and development-node allocators share a host lock and avoid
+subnets reserved by Corvus or present in host IPv4 addresses and routes.
 
 On failure, the harness preserves state for inspection:
 
@@ -570,8 +572,10 @@ make image-ensure IMAGE=multi-os` (or `IMAGE=freebsd` for FreeBSD).
   network, `corvus-netd.service`, `ip addr`, and `journalctl -u corvus-netd`.
 - **SSH public-key failure**: ensure `integration_tests/keys/corvus-test-key`
   exists and that images were rebuilt after generating it.
-- **Too many leaked resources or overlapping `10.91.*.0/24` networks**: run
-  `make integration-tests-clean`.
+- **Retained or overlapping test networks**: `make integration-tests-clean`
+  removes registered integration resources. Compare `ip -4 addr show` and
+  `ip -4 route show table all` with `crv network list` to identify host
+  bridges that have no Corvus network record.
 
 ## File Layout
 

@@ -51,6 +51,9 @@ Corvus manages QEMU/KVM VMs. Haskell code lives in `src/` and `app/`;
 - When implementing integration tests, do not add test-specific cleanup on
   disposable test nodes. Leave test state available for failure investigation
   and let the harness dispose of the node.
+- After an integration test failure, always run `make integration-tests-clean`
+  once you have inspected the retained nodes or determined that you do not need
+  them. Idle test nodes still consume memory and can cause out-of-memory errors.
 
 ## Required commands
 

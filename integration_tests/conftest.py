@@ -70,6 +70,13 @@ from corvus_test_harness import (
     logs,
 )
 from corvus_test_harness.cases import IntegrationTestCase, state_for
+from corvus_test_harness.host_network import (
+    allocation_lock,
+    bridge_name,
+    pick_subnet,
+    verify_bridge_removed,
+    verify_network,
+)
 from corvus_test_harness.log_expectations_plugin import LogExpectationsPlugin
 from corvus_test_harness.outer import JsonObject
 from corvus_test_harness.prepare_images import IMAGE_RECIPES
@@ -210,15 +217,22 @@ def session_test_network(
         return
 
     name_file = root / "corvus_it_session_network.name"
+    setup_error_file = root / "corvus_it_session_network.setup_error"
     refcount_file = root / "corvus_it_session_network.refcount"
     lock_path = str(root / "corvus_it_session_network.lock")
 
     # Create-or-attach (refcount++)
     with _flock(lock_path):
+        if setup_error_file.exists():
+            raise RuntimeError(setup_error_file.read_text())
         if name_file.exists():
             name = name_file.read_text().strip()
         else:
-            name = _create_session_network(crv)
+            try:
+                name = _create_session_network(crv)
+            except Exception as error:
+                setup_error_file.write_text(f"Session network setup failed: {error}")
+                raise
             name_file.write_text(name)
         n = int(refcount_file.read_text()) if refcount_file.exists() else 0
         refcount_file.write_text(str(n + 1))
@@ -237,42 +251,17 @@ def session_test_network(
                     refcount_file.write_text(str(n))
 
 
-def _pick_session_subnet(crv: Crv) -> str:
-    """Choose the first 10.91.X.0/24 that no managed network on the
-    outer daemon already claims.
-
-    Each pytest invocation creates a fresh session network, and on
-    a failed run the harness deliberately leaks the network for
-    post-mortem inspection. If a follow-up run picked the same
-    subnet, two bridges would carry overlapping CIDRs on the
-    host's routing table and the per-network NAT rules would
-    accumulate masquerade entries for the same source range —
-    networking breaks in subtle ways. Pick a fresh /24 from the
-    fixed harness pool instead.
-
-    The pool stays inside 10.91.0.0/16 so operators recognise
-    harness-owned address space at a glance (and so a per-host
-    firewall rule can scope to it). Exhaustion (256 leaked
-    sessions) raises with a pointer to the cleanup target.
-    """
-    existing = {n.get("subnet") for n in crv.network_list() if n.get("subnet")}
-    for x in range(256):
-        candidate = f"10.91.{x}.0/24"
-        if candidate not in existing:
-            return candidate
-    raise RuntimeError(
-        "All 256 /24 subnets under 10.91.0.0/16 are in use. Run `make integration-tests-clean` to release leaked session networks before retrying."
-    )
-
-
 def _create_session_network(crv: Crv) -> str:
-    """Apply a one-shot ApplyConfig that creates the network, then
-    explicitly start it. ``ApplyNetwork`` has no ``running`` field
-    (only ``autostart``, which only fires on daemon boot), so the
-    explicit start is the canonical way to bring the network up
-    in the current session."""
-    name = f"corvus-it-session-{secrets.token_hex(3)}"
-    subnet = _pick_session_subnet(crv)
+    with allocation_lock():
+        name = f"corvus-it-session-{secrets.token_hex(3)}"
+        subnet = pick_subnet(crv.network_list())
+        _start_session_network(crv, name, subnet)
+        verify_network(crv, name, subnet)
+    return name
+
+
+def _start_session_network(crv: Crv, name: str, subnet: str) -> None:
+    """Apply the managed network and explicitly start it for this session."""
     # Visible in the captured stderr so a developer diffing two
     # failing runs can tell which leaked network is theirs.
     print(f"[harness] session network {name!r} on {subnet}", file=sys.stderr)
@@ -306,21 +295,13 @@ def _create_session_network(crv: Crv) -> str:
         except OSError:
             pass
     crv.network_start(name)
-    return name
 
 
 def _delete_session_network(crv: Crv, name: str) -> None:
-    """Best-effort teardown: leaked VMs on the network make delete
-    fail; `make integration-tests-clean` catches the orphan on the
-    next invocation."""
-    try:
-        crv.network_stop(name, force=True)
-    except Exception:
-        pass
-    try:
-        crv.network_delete(name)
-    except Exception:
-        pass
+    bridge = bridge_name(crv, name)
+    crv.network_stop(name, force=True)
+    verify_bridge_removed(bridge)
+    crv.network_delete(name)
 
 
 def _session_test_network_failed(root: Path) -> bool:

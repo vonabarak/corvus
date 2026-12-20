@@ -47,16 +47,6 @@ def _uniq(stem: str) -> str:
     return f"{stem}-{secrets.token_hex(3)}"
 
 
-class _CIBase(VmCloudInit):
-    """Bigger defaults than the minimal Gentoo baseline — cloud images
-    do real package work at first boot (qemu-guest-agent, sshd
-    configuration, …). 2 GiB is enough headroom for every distro in
-    the matrix without slowing down the fast ones."""
-
-    cpu_count = 2
-    ram = 2147483648
-
-
 class TestCloudInit(SingleNodeCase):
     """Multi-distro cloud-init key injection + CRUD + custom user-data.
 
@@ -139,50 +129,56 @@ class TestCloudInit(SingleNodeCase):
     # ---- per-distro key-injection tests ------------------------------------
 
     def test_alpine(self) -> None:
-        class _AlpineCI(_CIBase):
+        class _AlpineCI(VmCloudInit):
             base_image_selector = "alpine:3.21"
 
         with _AlpineCI(self) as vm:
             self._verify_login_linux(vm)
 
     def test_almalinux(self) -> None:
-        class _AlmaLinuxCI(_CIBase):
+        class _AlmaLinuxCI(VmCloudInit):
             base_image_selector = "almalinux:10"
 
         with _AlmaLinuxCI(self) as vm:
             self._verify_login_linux(vm)
 
     def test_ubuntu(self) -> None:
-        class _UbuntuCI(_CIBase):
+        class _UbuntuCI(VmCloudInit):
             base_image_selector = "ubuntu-server:26.04"
 
         with _UbuntuCI(self) as vm:
             self._verify_login_linux(vm)
 
     def test_debian(self) -> None:
-        class _DebianCI(_CIBase):
+        class _DebianCI(VmCloudInit):
             base_image_selector = "debian-generic:12"
 
         with _DebianCI(self) as vm:
             self._verify_login_linux(vm)
 
     def test_freebsd(self) -> None:
-        class _FreeBsdCI(_CIBase):
+        class _FreeBsdCI(VmCloudInit):
             base_image_selector = "freebsd:15"
-            # Under full parallel load, FreeBSD's first-boot nuageinit and
-            # sshd startup can take longer than the matrix-wide five-minute
-            # budget. Keep this scoped to the slowest guest.
-            ssh_ready_timeout_sec = 600.0
+
+            def _cloud_init_config(self) -> _CloudInitOptions:
+                return {
+                    "inject_ssh_keys": True,
+                    "user_data": (
+                        f"users:\n"
+                        f"  - name: {self.ssh_user}\n"
+                        f"    shell: /bin/sh\n"
+                        f"write_files:\n"
+                        f"  - path: /etc/rc.conf.d/firstboot_pkg_upgrade\n"
+                        f"    content: |\n"
+                        f'      firstboot_pkg_upgrade_enable="NO"\n'
+                    ),
+                }
 
         with _FreeBsdCI(self) as vm:
             self._verify_login_freebsd(vm)
 
     def test_gentoo(self) -> None:
-        # gentoo-glibc-systemd-headless has cloud-init STRIPPED OUT (it's the
-        # bake host for corvus-test-node which doesn't want cloud-init
-        # at apply time). Use the cloudinit variant so cloud-init's
-        # key-injection module actually runs on first boot.
-        class _GentooCI(_CIBase):
+        class _GentooCI(VmCloudInit):
             base_image_selector = "gentoo-glibc-systemd-headless-cloudinit:stable"
 
         with _GentooCI(self) as vm:
@@ -195,8 +191,7 @@ class TestCloudInit(SingleNodeCase):
         authorized_keys and both can independently authenticate over
         SSH."""
 
-        class _GentooMulti(_CIBase):
-            # cloudinit variant — see test_gentoo for the rationale.
+        class _GentooMulti(VmCloudInit):
             base_image_selector = "gentoo-glibc-systemd-headless-cloudinit:stable"
 
         key2_dir = Path(tempfile.mkdtemp(prefix="corvus-ci-key2-"))
@@ -322,7 +317,7 @@ class TestCloudInit(SingleNodeCase):
         # the harness-generated pubkey directly under its own
         # `ssh_authorized_keys`, so authentication doesn't depend on
         # the daemon's `inject_ssh_keys` path.
-        class _CustomCI(_CIBase):
+        class _CustomCI(VmCloudInit):
             # cloudinit variant — see test_gentoo for the rationale.
             base_image_selector = "gentoo-glibc-systemd-headless-cloudinit:stable"
             ssh_user = "testadmin"
