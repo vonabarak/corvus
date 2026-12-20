@@ -23,6 +23,5 @@ See [Required Images](README.md#required-images) for fixture setup.
 | [`TestCloudInit::test_multiple_ssh_keys`](tests/test_cloud_init.py#L184) | `gentoo-glibc-systemd-headless-cloudinit:stable` | Boots a VM with multiple injected SSH keys. |
 | [`TestCloudInit::test_custom_user_data_with_ssh_injection`](tests/test_cloud_init.py#L304) | `gentoo-glibc-systemd-headless-cloudinit:stable` | Boots a VM with custom user data and injected SSH keys. |
 | [`TestVmBootBasics::test_uefi_vm_lists_efi_boot_entries`](tests/test_vm_lifecycle.py#L524) | `ovmf-code`, `ovmf-vars` | Attaches per-VM firmware overlays for UEFI boot. |
-| [`TestWindows::test_lifecycle_cloud_init_and_shared_directory`](tests/test_windows.py#L192) | `windows-server-2025-eval:latest`, `ovmf-code`, `ovmf-vars` | Boots the Windows Server 2025 guest with UEFI firmware. |
-| [`TestWindows::test_guest_file_binary_round_trip`](tests/test_windows.py#L413) | `windows-server-2025-eval:latest`, `ovmf-code`, `ovmf-vars` | Boots the Windows guest and exercises guest file I/O. |
+| [`TestWindows::test_lifecycle_cloud_init_and_shared_directory`](tests/test_windows.py#L186) | `windows-server-2025-eval:latest`, `ovmf-code`, `ovmf-vars` | Boots the Windows Server 2025 guest with UEFI firmware and exercises guest file I/O. |
 | All other tests in `integration_tests/tests/` | None | |

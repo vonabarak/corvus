@@ -31,7 +31,7 @@ import select
 import subprocess
 import termios
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -84,7 +84,7 @@ class _ConsoleTerminal:
 
 
 @contextmanager
-def _cli_console(argv: list[str]) -> Iterator[_ConsoleTerminal]:
+def _cli_console(argv: list[str]) -> Generator[_ConsoleTerminal]:
     master, slave = pty.openpty()
     process = None
     try:

@@ -1057,6 +1057,7 @@ classes:
           warnings: 1
           errors: 0
           variable_warnings:
+          # Status probe fails during reboot
           - regex: 'qga event=status_probe_failed .* vm_id=1 origin=periodic runtime_generation=1
               lifecycle_revision=1 '
             count: 1
