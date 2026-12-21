@@ -40,13 +40,12 @@ import pytest
 from corvus_test_harness import SingleNodeCase, VmCloudInit
 from corvus_test_harness.vm import _CloudInitOptions
 
-pytestmark = [pytest.mark.slow]
-
 
 def _uniq(stem: str) -> str:
     return f"{stem}-{secrets.token_hex(3)}"
 
 
+@pytest.mark.slow
 class TestCloudInit(SingleNodeCase):
     """Multi-distro cloud-init key injection + CRUD + custom user-data.
 

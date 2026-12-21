@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable
 
 import pytest
 from corvus_client import Client, ServerError
@@ -112,7 +112,7 @@ def _network(
     dhcp: bool = False,
     nat: bool = False,
     dns_servers: Iterable[str] = (),
-) -> Iterator[SyncNetwork]:
+) -> Generator[SyncNetwork]:
     """Create, start, and (on exit) stop + delete a network.
 
     Takes a *callable* returning a Client rather than a Client itself
@@ -236,6 +236,7 @@ def _node_has_outbound_internet(node: TestNode) -> bool:
 # Tests
 
 
+@pytest.mark.slow
 class TestManagedNetworking(SingleNodeCase):
     """End-to-end managed-network tests against the inner daemon
     + corvus-netd.service running on the same node."""

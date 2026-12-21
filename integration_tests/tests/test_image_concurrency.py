@@ -20,9 +20,9 @@ from corvus_test_harness.ssh import HOST_TEST_KEY_PATH, VmShell
 
 import yaml
 
-pytestmark = [pytest.mark.slow, pytest.mark.timeout(1800)]
 
-
+@pytest.mark.slow
+@pytest.mark.timeout(1800)
 class TestImageConcurrency(SingleNodeCase):
     @contextmanager
     def _resources(self) -> Generator[str]:

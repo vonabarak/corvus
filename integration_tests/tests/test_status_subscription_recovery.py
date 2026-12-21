@@ -10,6 +10,7 @@ import pytest
 from corvus_test_harness import SingleNodeCase, SqliteDatabase, Vm
 
 
+@pytest.mark.slow
 @pytest.mark.timeout(600)
 class TestStatusSubscriptionRecovery(SingleNodeCase):
     def _wait(

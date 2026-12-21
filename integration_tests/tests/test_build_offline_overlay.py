@@ -15,9 +15,9 @@ from corvus_test_harness import SingleNodeCase
 
 import yaml
 
-pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
 
-
+@pytest.mark.slow
+@pytest.mark.timeout(3600)
 class TestBuildOfflineOverlay(SingleNodeCase):
     @contextmanager
     def _resources(self) -> Generator[str]:

@@ -52,9 +52,6 @@ from corvus_test_harness.host_binary import REPO_ROOT
 
 import yaml as yamlmod
 
-pytestmark = pytest.mark.timeout(1800)
-
-
 _BAKE_TEMPLATE = (
     "name: {tpl_name}\n"
     "cpuCount: 2\n"
@@ -69,6 +66,8 @@ _BAKE_TEMPLATE = (
 )
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(1800)
 class TestBuildPipeline(SingleNodeCase):
     base_images: ClassVar[list[str]] = [
         "corvus-test-vm:latest",

@@ -27,6 +27,7 @@ def _uniq(stem: str) -> str:
     return f"{stem}-{secrets.token_hex(3)}"
 
 
+@pytest.mark.slow
 class TestSnapshots(SingleNodeCase):
     """Disk-scoped snapshot CRUD + rollback + merge against the inner
     daemon. Each test creates and tears down its own resources."""

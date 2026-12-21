@@ -20,9 +20,9 @@ from corvus_test_harness import SingleNodeCase, SqliteDatabase
 
 import yaml
 
-pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
 
-
+@pytest.mark.slow
+@pytest.mark.timeout(3600)
 def _template(name: str, source: str) -> dict[str, object]:
     return {
         "name": name,
