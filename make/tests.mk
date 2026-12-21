@@ -7,6 +7,7 @@ WORKERS ?=
 
 # Explicitly refresh eligible integration-test log baselines when set to 1.
 UPDATE_LOG_EXPECTATIONS ?= 0
+CLASS_TIMINGS ?= 0
 
 # Run BOTH Python pytest suites (corvus_client + corvus_admin) against
 # a real corvus daemon spawned per-test on a temp Unix socket. Both
@@ -35,6 +36,7 @@ python-test: build venv
 #               Suppresses `-n` so the matched tests run sequentially.
 # WORKERS=<N>:  bypass the detector and pin the worker count.
 # UPDATE_LOG_EXPECTATIONS=1: refresh counts for complete, successful classes.
+# CLASS_TIMINGS=1: print total pytest time per class, slowest first.
 #
 # Examples:
 #   make integration-tests
@@ -48,9 +50,24 @@ integration-tests: build venv
 	    workers=$$(python3 integration_tests/scripts/detect_workers.py --explain); \
 	  fi; \
 	  echo "integration tests: $$workers parallel workers"; \
+	  set --; \
+	  if [ "$(CLASS_TIMINGS)" = 1 ]; then \
+	    report_dir=$$(mktemp -d) || exit $$?; \
+	    trap 'rm -rf -- "$$report_dir"' EXIT; \
+	    set -- --junitxml "$$report_dir/results.xml" -o junit_duration_report=total; \
+	  fi; \
+	  pytest_status=0; \
 	  PYTHONPATH=python:integration_tests .venv/bin/pytest integration_tests/tests -v -W always \
 	    $(if $(MATCH),-k "$(MATCH)",-n $$workers) \
-	    $(if $(filter 1,$(UPDATE_LOG_EXPECTATIONS)),--update-log-expectations)
+	    $(if $(filter 1,$(UPDATE_LOG_EXPECTATIONS)),--update-log-expectations) \
+	    "$$@" || pytest_status=$$?; \
+	  report_status=0; \
+	  if [ "$(CLASS_TIMINGS)" = 1 ]; then \
+	    .venv/bin/python integration_tests/scripts/report_class_timings.py \
+	      "$$report_dir/results.xml" || report_status=$$?; \
+	  fi; \
+	  if [ "$$pytest_status" -ne 0 ]; then exit "$$pytest_status"; fi; \
+	  exit "$$report_status"
 
 integration-tests-images: venv
 	PYTHONPATH=python:integration_tests .venv/bin/python -m corvus_test_harness.prepare_images

@@ -156,6 +156,17 @@ Without `MATCH`, the Makefile auto-selects the xdist worker count with
 `integration_tests/scripts/detect_workers.py`: one worker per 2 logical CPUs
 and one worker per 3 GiB of `MemAvailable`, taking the smaller budget.
 
+Print per-class timings after the run:
+
+```sh
+make integration-tests CLASS_TIMINGS=1
+```
+
+The report sorts classes by total time spent in setup, test bodies, and
+teardown. Module-level tests are grouped by module. With `MATCH`, only the
+selected tests and their fixtures contribute. With parallel workers, class
+times can overlap, so their sum can exceed the run's elapsed time.
+
 Direct pytest runs are useful for debugging:
 
 ```sh
