@@ -44,8 +44,6 @@ pipeline:
               media: cdrom
               readOnly: true
               strategy: direct
-          networkInterfaces:
-            - network: corvus
 
   - build:
       name: almalinux-10-desktop-base
@@ -87,4 +85,4 @@ pipeline:
               strategy: overlay
               discard: true
           networkInterfaces:
-            - network: corvus
+            - type: user

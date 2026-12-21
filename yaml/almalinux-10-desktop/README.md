@@ -2,7 +2,7 @@
 
 This example uses `strategy: installer` with the official AlmaLinux 10
 `x86_64_v2` DVD and the checked-in [Kickstart file](ks.cfg). The DVD supplies
-all packages: installation needs no external repository. Anaconda automatically
+all packages. The installer VM has no network interface. Anaconda automatically
 loads `ks.cfg` from a second ISO labeled `OEMDRV`, installs, and powers off.
 Corvus captures the first disk and registers the `almalinux-10-desktop` template.
 The build sends Up and Enter at the DVD boot menu to select "Start AlmaLinux"
@@ -22,9 +22,9 @@ policy to your security requirements before deploying the image more broadly.
 
 ## Build and run
 
-Use a working Corvus node with KVM, the managed `corvus` network, and `mkisofs`
-(or `genisoimage`, selected with `ISO_TOOL=genisoimage`). Allow disk space for
-the full DVD, installed image, and temporary bake disk.
+Use a working Corvus node with KVM and `mkisofs` (or `genisoimage`, selected
+with `ISO_TOOL=genisoimage`). Allow disk space for the full DVD, installed image,
+and temporary bake disk. The desktop template uses a QEMU user-mode NIC.
 
 From the repository root:
 

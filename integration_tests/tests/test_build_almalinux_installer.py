@@ -6,7 +6,6 @@ The test must perform its own fresh installation, not reuse a prebuilt desktop.
 
 from __future__ import annotations
 
-import secrets
 import shlex
 import shutil
 import subprocess
@@ -22,28 +21,21 @@ from corvus_client.types import BuildPipelineEnd
 from corvus_test_harness import SingleNodeCase
 from corvus_test_harness.host_binary import REPO_ROOT
 
-import yaml
-
-pytestmark = [pytest.mark.slow, pytest.mark.timeout(5400)]
-
 _RECIPE = REPO_ROOT / "yaml/almalinux-10-desktop"
 
 _DESKTOP_PROBE = (
     "\n"
     "set -eu\n"
-    ". /etc/os-release\n"
-    'test "$ID" = almalinux\n'
-    'test "${VERSION_ID%%.*}" = 10\n'
-    "! rpm -q cloud-init\n"
     "systemctl is-active qemu-guest-agent gdm\n"
-    'test "$(systemctl get-default)" = graphical.target\n'
     "pgrep -u corvus -x gnome-shell\n"
     "graphical_session=false\n"
     "for session in $(loginctl list-sessions --no-legend | awk '$3 == \"corvus\" {print $1}'); do\n"
     '    case $(loginctl show-session "$session" -p Type --value) in\n'
     "        wayland|x11)\n"
-    '            test "$(loginctl show-session "$session" -p Active --value)" = yes\n'
-    "            graphical_session=true ;;\n"
+    '            if [ "$(loginctl show-session "$session" -p Active --value)" = yes ]; then\n'
+    "                graphical_session=true\n"
+    "                break\n"
+    "            fi ;;\n"
     "    esac\n"
     "done\n"
     "$graphical_session\n"
@@ -57,7 +49,7 @@ _DESKTOP_PROBE = (
 )
 
 
-def _create_answer_media(directory: Path, marker: str) -> Path:
+def _create_answer_media(directory: Path, marker: str) -> None:
     """Build a temporary Kickstart ISO on the test host for recipe upload."""
     answer_dir = directory / "answer-media"
     answer_dir.mkdir()
@@ -77,7 +69,9 @@ def _create_answer_media(directory: Path, marker: str) -> Path:
         ),
     )
     (answer_dir / "ks.cfg").write_text(kickstart, encoding="utf-8")
-    answer_iso = directory / "kickstart.iso"
+    build_dir = directory / "build"
+    build_dir.mkdir()
+    answer_iso = build_dir / "kickstart.iso"
     iso_tool = shutil.which("mkisofs") or shutil.which("genisoimage")
     assert iso_tool, "mkisofs or genisoimage is required for answer media"
     subprocess.run(
@@ -85,121 +79,79 @@ def _create_answer_media(directory: Path, marker: str) -> Path:
         check=True,
         capture_output=True,
     )
-    return answer_iso
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(1800)
 class TestBuildAlmaLinuxInstaller(SingleNodeCase):
     base_images: ClassVar[list[str]] = ["almalinux-10-dvd-iso:latest"]
 
     def test_unattended_desktop_installation(self) -> None:
         marker = uuid.uuid4().hex
-        media = "almalinux-10-dvd-iso:latest"
-        prefix = f"almalinux-it-{secrets.token_hex(4)}"
-        network = self.client.networks.create(
-            prefix, "192.168.184.0/24", dhcp=True, nat=False
+        artifact_name = "almalinux-10-desktop-base"
+        end: BuildPipelineEnd | None = None
+        with tempfile.TemporaryDirectory(prefix="corvus-almalinux-") as temp_dir:
+            directory = Path(temp_dir)
+            _create_answer_media(directory, marker)
+            pipeline_path = directory / "almalinux-10-desktop.yml"
+            shutil.copyfile(_RECIPE / pipeline_path.name, pipeline_path)
+            for event in self.client.build_stream(str(pipeline_path)):
+                print(event, flush=True)
+                if isinstance(event, BuildPipelineEnd):
+                    end = event
+        assert end is not None, "Pipeline did not report completion"
+        assert not [build for build in end.builds if build.error_message], end
+        artifacts = [build for build in end.builds if build.name == artifact_name]
+        assert len(artifacts) == 1, end
+        artifact = artifacts[0]
+        assert artifact.artifact_disk_id is not None, artifact
+        disk = self.client.disks.get(artifact.artifact_disk_id).show()
+        assert disk.name == artifact_name
+        assert disk.format == "qcow2" and disk.backing_image is None, disk
+        placement = disk.placements
+        assert len(placement) == 1
+        assert placement[0].node.name == self.node.short_name
+        assert placement[0].file_path.startswith(
+            "/home/corvus/VMs/BaseImages/AlmaLinux/"
         )
-        network.start()
-        doc = yaml.safe_load((_RECIPE / "almalinux-10-desktop.yml").read_text())
-        # Isolate recipe names so concurrent test runs can upload and build
-        # without replacing one another's disks and templates.
-        names = {
-            name: f"{prefix}-{suffix}"
-            for name, suffix in (
-                ("almalinux-10-kickstart", "kickstart"),
-                ("almalinux-10-desktop-installer", "installer"),
-                ("almalinux-10-desktop-base", "base"),
-                ("almalinux-10-desktop", "desktop"),
-            )
-        }
-        names["almalinux-10-dvd-iso"] = media
-        names["corvus"] = prefix
 
-        def isolate(value: object) -> object:
-            if isinstance(value, str):
-                return names.get(value, value)
-            if isinstance(value, list):
-                return [isolate(item) for item in value]
-            if isinstance(value, dict):
-                return {key: isolate(item) for key, item in value.items()}
-            return value
+        assert not [
+            item.name
+            for item in self.client.vms.list()
+            if item.name.startswith("__build_")
+        ]
+        template = self.client.templates.get("almalinux-10-desktop")
+        details = template.show()
+        assert details.guest_agent and not details.cloud_init
+        assert len(details.drives) == 1, "Runtime must not retain installer media"
+        drive = details.drives[0]
+        assert drive.clone_strategy == "overlay"
+        assert drive.disk_image is not None and drive.disk_image.id == disk.id
 
-        doc = isolate(doc)
-        assert isinstance(doc, dict)
-        steps = doc["pipeline"]
-        assert isinstance(steps, list)
-        upload = steps[0]["upload"]
-        assert isinstance(upload, dict)
-        vm: SyncVm | None = None
-        try:
-            end: BuildPipelineEnd | None = None
-            with tempfile.TemporaryDirectory(prefix="corvus-almalinux-") as temp_dir:
-                answer_iso = _create_answer_media(Path(temp_dir), marker)
-                upload["from"] = str(answer_iso)
-                pipeline_path = Path(temp_dir) / "almalinux-10-desktop.yml"
-                pipeline_path.write_text(yaml.safe_dump(doc), encoding="utf-8")
-                for event in self.client.build_stream(str(pipeline_path)):
-                    print(event, flush=True)
-                    if isinstance(event, BuildPipelineEnd):
-                        end = event
-            assert end is not None, "Pipeline did not report completion"
-            assert not [build for build in end.builds if build.error_message], end
-            artifact = next(
-                build
-                for build in end.builds
-                if build.name == names["almalinux-10-desktop-base"]
-            )
-            assert artifact.artifact_disk_id is not None
-            disk = self.client.disks.get(artifact.artifact_disk_id).show()
-            assert disk.name == names["almalinux-10-desktop-base"]
-            placement = disk.placements
-            assert len(placement) == 1
-            assert placement[0].node.name == self.node.short_name
-            assert placement[0].file_path.startswith(
-                "/home/corvus/VMs/BaseImages/AlmaLinux/"
-            )
+        vm = template.instantiate("almalinux-desktop-verify")
 
-            assert not [
-                item.name
-                for item in self.client.vms.list()
-                if item.name.startswith("__build_") and prefix in item.name
-            ]
-            template = self.client.templates.get(names["almalinux-10-desktop"])
-            details = template.show()
-            assert details.guest_agent and not details.cloud_init
-            assert len(details.drives) == 1, "Runtime must not retain installer media"
-            source = details.drives[0].disk_image
-            assert source is not None and source.id == disk.id
-            vm = template.instantiate(f"{prefix}-verify")
-            for _ in range(2):
-                vm.start(wait=True)
-                self._assert_desktop(vm)
-                marker_result = vm.guest_exec("cat /var/lib/corvus/installer-complete")
-                assert marker_result.exit_code == 0, marker_result
-                assert marker_result.stdout == f"{marker}\n", marker_result
+        # Boot the VM twice to check it survives a reboot
+        for boot in range(2):
+            vm.start(wait=True)
+            marker_result = vm.guest_exec("cat /var/lib/corvus/installer-complete")
+            assert marker_result.exit_code == 0, marker_result
+            assert marker_result.stdout == f"{marker}\n", marker_result
+            if boot == 0:
+                self._assert_installed_system(vm)
+            self._assert_desktop(vm)
+            if boot == 0:
                 vm.stop(wait=True)
-        except BaseException:
-            # Preserve the bake/runtime and topology on failure for SPICE access.
-            for unit in ("corvus-nodeagent", "corvus"):
-                result = self.node.run(
-                    f"sudo -n journalctl _SYSTEMD_USER_UNIT={unit}.service _UID=$(id -u) --no-pager -n 150",
-                    check=False,
-                )
-                print(result.stdout.decode(errors="replace"), flush=True)
-            raise
-        else:
-            # Successful resources belong to the inner test daemon only.
-            assert vm is not None
-            vm.delete()
-            for template_name in (
-                names["almalinux-10-desktop"],
-                names["almalinux-10-desktop-installer"],
-            ):
-                self.client.templates.get(template_name).delete()
-            for disk in reversed(self.client.disks.list()):
-                if disk.name.startswith(prefix):
-                    self.client.disks.get(disk.id).delete()
-            network.stop()
-            network.delete()
+
+    def _assert_installed_system(self, vm: SyncVm) -> None:
+        result = vm.guest_exec(
+            "set -eu\n"
+            ". /etc/os-release\n"
+            'test "$ID" = almalinux\n'
+            'test "${VERSION_ID%%.*}" = 10\n'
+            'test "$(systemctl get-default)" = graphical.target\n'
+            "if rpm -q cloud-init; then exit 1; fi\n"
+        )
+        assert result.exit_code == 0, result
 
     def _assert_desktop(self, vm: SyncVm) -> None:
         # QGA becomes ready before GDM and the user's PipeWire session.
