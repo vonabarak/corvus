@@ -26,7 +26,6 @@ import {
   type VmDetails,
 } from "@/api/vms";
 import { getVmCloudInit, type CloudInitInfo } from "@/api/templates";
-import { useWebSocketJson } from "@/hooks/useWebSocketJson";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -36,14 +35,6 @@ import { NetIfsCard } from "@/components/vm/NetIfsCard";
 import { ResourceUsageCard } from "@/components/vm/ResourceUsageCard";
 import { SshKeysCard } from "@/components/vm/SshKeysCard";
 import { fetchConfig } from "@/api/config";
-
-interface GuestAgentFrame {
-  vm_id: number;
-  enabled: boolean;
-  reachable: boolean;
-  last_healthcheck: string | null;
-  message: string | null;
-}
 
 interface FieldProps {
   label: string;
@@ -260,16 +251,6 @@ export default function VmDetail() {
     enabled: Number.isFinite(id),
   });
 
-  // Live guest-agent reachability. The daemon's poller pushes a
-  // GuestAgentStatus every poll cycle (~5 s) to each subscriber; we
-  // overlay it on the static VM record so the badge updates instantly
-  // without waiting for the next /api/vms/{id} poll.
-  const guestAgentEnabled = Number.isFinite(id) && !!vm?.guest_agent;
-  const { last: guestAgent } = useWebSocketJson<GuestAgentFrame>(
-    `/api/vms/${id}/guest-agent/ws`,
-    guestAgentEnabled,
-  );
-
   // Cloud-init read is per-VM and only meaningful when the VM has
   // cloud-init enabled. The detail endpoint returns ``has_user_data``
   // / ``has_network_config`` so the panel can decide whether to render.
@@ -327,8 +308,8 @@ export default function VmDetail() {
           <span className="text-sm text-muted-foreground">#{vm.id}</span>
           <VmStatusBadge status={vm.status} />
           {vm.guest_agent && (
-            <Badge variant={guestAgent?.reachable ? "success" : "muted"}>
-              QGA: {guestAgent ? (guestAgent.reachable ? "reachable" : "unreachable") : "…"}
+            <Badge variant={vm.guest_agent_state === "reachable" ? "success" : "muted"}>
+              QGA: {vm.guest_agent_state}
             </Badge>
           )}
           {vm.tpm && <Badge variant="muted">TPM 2.0</Badge>}

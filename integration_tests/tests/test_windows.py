@@ -104,7 +104,7 @@ class TestWindows(SingleNodeCase):
                 with hc_changed:
                     latest_status = ev
                     if (
-                        ev.reachable
+                        ev.state == "reachable"
                         and not ev.message
                         and ev.last_healthcheck is not None
                     ):

@@ -31,7 +31,7 @@ columns in the order shown below.
 
 | Command | Default columns | Additional columns |
 | --- | --- | --- |
-| `vm list` | `ID`, `NAME`, `NODE`, `STATUS`, `CPUS`, `RAM`, `HEALTH`, `GUEST_AGENT`, `CLOUD_INIT`, `HEADLESS` | `TPM`, `AUTOSTART`, `HEALTHCHECK`, `REBOOT_QUIRK`, `CPU_MODEL`, `GRAPHICS_ADAPTER`, `VSOCK`, `BALLOON`, `RNG`, `STARTUP_TIMEOUT_SEC` |
+| `vm list` | `ID`, `NAME`, `NODE`, `STATUS`, `CPUS`, `RAM`, `QGA`, `GUEST_AGENT`, `CLOUD_INIT`, `HEADLESS` | `TPM`, `AUTOSTART`, `HEALTHCHECK`, `REBOOT_QUIRK`, `CPU_MODEL`, `GRAPHICS_ADAPTER`, `VSOCK`, `BALLOON`, `RNG`, `STARTUP_TIMEOUT_SEC` |
 | `disk list` | `ID`, `NAME`, `TAGS`, `FORMAT`, `SIZE`, `EPHEMERAL`, `ATTACHED_TO` | `CREATED`, `BACKING_IMAGE`, `PLACEMENTS` |
 | `network list` | `ID`, `NAME`, `SUBNET`, `DHCP`, `NAT`, `STATUS`, `PEERS`, `AUTOSTART` | `DNSMASQ_PID`, `CREATED`, `VNI`, `PEER_NODE_IDS`, `DNS_SERVERS`, `DOMAIN`, `HOST_DNS` |
 | `node list` | `ID`, `NAME`, `HOST`, `STATE`, `NETD`, `CPUS`, `RAM_FREE`, `DISK_FREE`, `LOAD1` | `NODE_AGENT_PORT`, `NET_AGENT_PORT`, `CREATED`, `RAM_TOTAL`, `DISK_TOTAL`, `LAST_NODE_AGENT_PUSH`, `LAST_NET_AGENT_PUSH`, `NETD_DISABLED`, `NETD_CONNECTED` |
@@ -67,8 +67,8 @@ values rounding to zero display `0`. `STARTUP_TIMEOUT_SEC` is an integer in seco
 displays `node-name (id): path`, separated by semicolons. `DNS_SERVERS` and
 `PEER_NODE_IDS` contain comma-separated values; `PEERS` is a count.
 
-`HEALTHCHECK` is the last guest-agent heartbeat timestamp; `HEALTH` is the
-current health label. `IP_ADDRESS` is the configured interface address, while
+`HEALTHCHECK` is the last successful guest-agent ping. `QGA` shows the current
+probe outcome. `BUSY` means another guest operation held the agent connection. `IP_ADDRESS` is the configured interface address, while
 `GUEST_IPS` contains addresses observed through the guest agent. Template columns
 are limited to the template list response; drives and other detail fields
 remain available through `template show`.

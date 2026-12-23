@@ -27,7 +27,7 @@ from corvus_client.types import (
     VmDetails,
     VmStats,
 )
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QFormLayout,
@@ -99,6 +99,11 @@ class VmDetailWidget(QWidget):
         # Live guest-agent reachability pill — updated by subscribe_guest_agent.
         self._guest_badge = StatusBadge("vm")
         self._guest_badge.set_status("unknown")
+
+        self._guest_refresh = QTimer(self)
+        self._guest_refresh.setSingleShot(True)
+        self._guest_refresh.setInterval(30_000)
+        self._guest_refresh.timeout.connect(self._refresh_guest_agent)
 
         # ---------------- lifecycle buttons ----------------
         self._btn_start = QPushButton("Start")
@@ -311,6 +316,7 @@ class VmDetailWidget(QWidget):
         self._cloud_init.set_vm_id(vm_id)
 
     def clear(self) -> None:
+        self._guest_refresh.stop()
         if self._vm_id is not None:
             if self._serial_open:
                 self._bridge.close_serial(self._vm_id)
@@ -363,6 +369,8 @@ class VmDetailWidget(QWidget):
     def _on_detail(self, info: VmDetails) -> None:
         if not isinstance(info, VmDetails) or info.id != self._vm_id:
             return
+        self._guest_badge.set_status(info.guest_agent_state)
+        self._guest_refresh.start()
         self._vm_details = info
         self._vm_status = info.status
         self._title.setText(info.name)
@@ -508,12 +516,13 @@ class VmDetailWidget(QWidget):
     def _on_guest_agent(self, vm_id: int, status: object) -> None:
         if vm_id != self._vm_id or not isinstance(status, GuestAgentStatus):
             return
-        if not status.enabled:
-            self._guest_badge.set_status("disabled")
-        elif status.reachable:
-            self._guest_badge.set_status("running")
-        else:
-            self._guest_badge.set_status("error")
+        self._guest_badge.set_status(status.state)
+        self._guest_refresh.start()
+
+    def _refresh_guest_agent(self) -> None:
+        self._guest_badge.set_status("unknown")
+        if self._vm_id is not None:
+            self._bridge.request_vm_detail(self._vm_id)
 
     def _on_view_grant(self, vm_id: int, grant: object) -> None:
         if vm_id != self._vm_id or not isinstance(grant, ViewGrant):

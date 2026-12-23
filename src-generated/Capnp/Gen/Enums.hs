@@ -1067,3 +1067,57 @@ instance (C.Parse UploadIfExists UploadIfExists) where
 instance (C.AllocateList UploadIfExists) where
     type ListAllocHint UploadIfExists = Std_.Int
 instance (C.EstimateListAlloc UploadIfExists UploadIfExists)
+data GuestAgentState
+    = GuestAgentState'unknown
+    | GuestAgentState'reachable
+    | GuestAgentState'busy
+    | GuestAgentState'unreachable
+    | GuestAgentState'disabled
+    | GuestAgentState'inactive
+    | GuestAgentState'unknown' Std_.Word16
+    deriving(Std_.Eq
+            ,Std_.Show
+            ,Generics.Generic)
+type instance (R.ReprFor GuestAgentState) = (R.Data R.Sz16)
+instance (C.HasTypeId GuestAgentState) where
+    typeId  = 12959727496019776223
+instance (Std_.Enum GuestAgentState) where
+    toEnum n_ = case n_ of
+        0 ->
+            GuestAgentState'unknown
+        1 ->
+            GuestAgentState'reachable
+        2 ->
+            GuestAgentState'busy
+        3 ->
+            GuestAgentState'unreachable
+        4 ->
+            GuestAgentState'disabled
+        5 ->
+            GuestAgentState'inactive
+        tag_ ->
+            (GuestAgentState'unknown' (Std_.fromIntegral tag_))
+    fromEnum value_ = case value_ of
+        (GuestAgentState'unknown) ->
+            0
+        (GuestAgentState'reachable) ->
+            1
+        (GuestAgentState'busy) ->
+            2
+        (GuestAgentState'unreachable) ->
+            3
+        (GuestAgentState'disabled) ->
+            4
+        (GuestAgentState'inactive) ->
+            5
+        (GuestAgentState'unknown' tag_) ->
+            (Std_.fromIntegral tag_)
+instance (C.IsWord GuestAgentState) where
+    fromWord w_ = (Std_.toEnum (Std_.fromIntegral w_))
+    toWord v_ = (Std_.fromIntegral (Std_.fromEnum v_))
+instance (C.Parse GuestAgentState GuestAgentState) where
+    parse  = GH.parseEnum
+    encode  = GH.encodeEnum
+instance (C.AllocateList GuestAgentState) where
+    type ListAllocHint GuestAgentState = Std_.Int
+instance (C.EstimateListAlloc GuestAgentState GuestAgentState)

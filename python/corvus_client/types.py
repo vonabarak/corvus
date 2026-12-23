@@ -78,6 +78,11 @@ class CloudInitInfo:
 # ---------------------------------------------------------------------------
 
 
+GuestAgentState: TypeAlias = Literal[
+    "unknown", "reachable", "busy", "unreachable", "disabled", "inactive"
+]
+
+
 @dataclass(frozen=True)
 class VmInfo:
     id: int
@@ -92,6 +97,7 @@ class VmInfo:
     tpm: bool
     cloud_init: bool
     autostart: bool
+    guest_agent_state: GuestAgentState = "unknown"
     last_healthcheck: datetime | None = None
     reboot_quirk: bool = False
     cpu_model: str = "host"
@@ -170,6 +176,7 @@ class VmDetails:
     spice_port: int | None = None
     vsock_cid: int | None = None
     cloud_init_config: CloudInitInfo | None = None
+    guest_agent_state: GuestAgentState = "unknown"
     last_healthcheck: datetime | None = None
     error_message: str | None = None
     last_error_at: datetime | None = None
@@ -764,7 +771,7 @@ ApplyStreamItem: TypeAlias = ApplyEvent | TaskIdEvent
 class GuestAgentStatus:
     vm_id: int
     enabled: bool
-    reachable: bool
+    state: GuestAgentState
     last_healthcheck: datetime | None = None
     message: str | None = None
 

@@ -25,7 +25,7 @@ module Corvus.Client.Output.Columns
 
 import Corvus.Client.Human (formatHumanSize, formatLoad)
 import Corvus.Client.Output (Align (..), Column (..), formatBool)
-import Corvus.Model (EnumText (..), TaskResult (..), VmStatus (..))
+import Corvus.Model (EnumText (..), TaskResult (..))
 import Corvus.Protocol
 import Data.List (intercalate)
 import Data.Maybe (fromMaybe)
@@ -34,15 +34,15 @@ import qualified Data.Text as T
 import Data.Time (UTCTime, defaultTimeLocale, diffUTCTime, formatTime)
 import Text.Printf (printf)
 
-vmColumns :: UTCTime -> [Column VmInfo]
-vmColumns now =
+vmColumns :: [Column VmInfo]
+vmColumns =
   [ Column "ID" RightAlign (show . viId)
   , Column "NAME" LeftAlign (T.unpack . viName)
   , Column "NODE" LeftAlign (T.unpack . nrName . viNode)
   , Column "STATUS" LeftAlign (T.unpack . enumToText . viStatus)
   , Column "CPUS" RightAlign (show . viCpuCount)
   , Column "RAM" RightAlign (formatHumanSize . viRam)
-  , Column "HEALTH" LeftAlign (healthLabel now)
+  , Column "QGA" LeftAlign (T.unpack . T.toUpper . guestAgentStateText . viGuestAgentState)
   , Column "GUEST_AGENT" LeftAlign (formatBool . viGuestAgent)
   , Column "CLOUD_INIT" LeftAlign (formatBool . viCloudInit)
   , Column "HEADLESS" LeftAlign (formatBool . viHeadless)
@@ -67,14 +67,6 @@ vmSnapshotColumns =
   , Column "SIZE" RightAlign (formatHumanSize . vsiTotalSize)
   , ExtraColumn "VM" LeftAlign (namedRef . vsiVm)
   ]
-
-healthLabel :: UTCTime -> VmInfo -> String
-healthLabel now vm
-  | not (viGuestAgent vm) = "--"
-  | viStatus vm /= VmRunning = "--"
-  | otherwise = case viHealthcheck vm of
-      Nothing -> "DOWN"
-      Just t -> if diffUTCTime now t < 30 then "OK" else "DOWN"
 
 diskColumns :: [Column DiskImageInfo]
 diskColumns =

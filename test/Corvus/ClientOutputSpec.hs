@@ -89,13 +89,13 @@ spec = sequential $ do
     mapM_
       ( \flag -> it ("uses yes/no for boolean columns: " ++ show flag) $ do
           let expected = if flag then "yes" else "no"
-              vm = VmInfo 1 "vm" (NamedRef 2 "node") VmRunning 2 1024 flag flag flag flag Nothing flag flag "host" GraphicsVirtioVga flag flag flag 90
+              vm = VmInfo 1 "vm" (NamedRef 2 "node") VmRunning 2 1024 flag flag flag flag QgaUnknown Nothing flag flag "host" GraphicsVirtioVga flag flag flag 90
               disk = DiskImageInfo 1 [] "disk" [] FormatRaw Nothing testTime [] Nothing flag
               snapshot = SnapshotInfo 1 "snapshot" testTime Nothing flag flag flag
               dir = SharedDirInfo 1 "/share" "tag" CacheAuto flag Nothing
               values names cols row = map (`colRender` row) (filter ((`elem` names) . colName) cols)
           formatBool flag `shouldBe` expected
-          values ["TPM", "CLOUD_INIT", "AUTOSTART", "HEADLESS", "GUEST_AGENT", "REBOOT_QUIRK", "VSOCK", "BALLOON", "RNG"] (vmColumns testTime) vm `shouldBe` replicate 9 expected
+          values ["TPM", "CLOUD_INIT", "AUTOSTART", "HEADLESS", "GUEST_AGENT", "REBOOT_QUIRK", "VSOCK", "BALLOON", "RNG"] vmColumns vm `shouldBe` replicate 9 expected
           values ["EPHEMERAL"] diskColumns disk `shouldBe` [expected]
           values ["LIVE", "QUIESCED", "HAS_VMSTATE"] snapshotColumns snapshot `shouldBe` replicate 3 expected
           values ["READ_ONLY"] sharedDirColumns dir `shouldBe` [expected]
@@ -112,12 +112,12 @@ spec = sequential $ do
       cells selection disk `shouldBe` ["base (12)", "node (3): /images/disk", "2023-11-14 22:13:20"]
       cells selection (disk {diiBackingImage = Nothing, diiPlacements = []}) `shouldBe` ["-", "-", "2023-11-14 22:13:20"]
     it "keeps default VM columns while all includes extra values" $ do
-      let vm = VmInfo 1 "vm" (NamedRef 2 "node") VmRunning 2 1024 True True False True (Just testTime) True False "host" GraphicsVirtioVga True False True 90
-          cols = vmColumns testTime
-      fmap (map colName) (resolveColumns DefaultColumns cols) `shouldBe` Right ["ID", "NAME", "NODE", "STATUS", "CPUS", "RAM", "HEALTH", "GUEST_AGENT", "CLOUD_INIT", "HEADLESS"]
-      case resolveColumns (NamedColumns ("HEADLESS" :| ["GUEST_AGENT", "BALLOON", "STARTUP_TIMEOUT_SEC", "HEALTHCHECK"])) cols of
+      let vm = VmInfo 1 "vm" (NamedRef 2 "node") VmRunning 2 1024 True True False True QgaBusy (Just testTime) True False "host" GraphicsVirtioVga True False True 90
+          cols = vmColumns
+      fmap (map colName) (resolveColumns DefaultColumns cols) `shouldBe` Right ["ID", "NAME", "NODE", "STATUS", "CPUS", "RAM", "QGA", "GUEST_AGENT", "CLOUD_INIT", "HEADLESS"]
+      case resolveColumns (NamedColumns ("HEADLESS" :| ["GUEST_AGENT", "BALLOON", "STARTUP_TIMEOUT_SEC", "HEALTHCHECK", "QGA"])) cols of
         Left err -> expectationFailure err
-        Right selected -> map (`colRender` vm) selected `shouldBe` ["yes", "yes", "no", "90", "2023-11-14 22:13:20"]
+        Right selected -> map (`colRender` vm) selected `shouldBe` ["yes", "yes", "no", "90", "2023-11-14 22:13:20", "BUSY"]
     it "makes VM key attachments optional rather than unavailable" $ do
       fmap (map colName) (resolveColumns DefaultColumns sshKeyVmColumns) `shouldBe` Right ["ID", "NAME", "PUBLIC_KEY"]
       fmap (map colName) (resolveColumns AllColumns sshKeyVmColumns) `shouldBe` Right ["ID", "NAME", "PUBLIC_KEY", "ATTACHED_VMS", "CREATED"]
@@ -195,7 +195,7 @@ spec = sequential $ do
     describe "VmInfo" $ do
       it "serializes with correct field names and enum values" $ do
         let nodeRef = NamedRef {nrId = 7, nrName = "alpha"}
-            vm = VmInfo 1 "my-vm" nodeRef VmRunning 4 2048 False False False False Nothing False False "host" GraphicsQxlVga True True True 120
+            vm = VmInfo 1 "my-vm" nodeRef VmRunning 4 2048 False False False False QgaUnknown Nothing False False "host" GraphicsQxlVga True True True 120
             val = toJSON vm
         -- 'omitNothingFields = True' in 'innerOptions' drops the
         -- Nothing-valued 'healthcheck' entirely rather than serialising
@@ -211,6 +211,7 @@ spec = sequential $ do
             , "ram" .= (2048 :: Int)
             , "headless" .= False
             , "guest_agent" .= False
+            , "guest_agent_state" .= ("unknown" :: String)
             , "startup_timeout_sec" .= (120 :: Int)
             , "tpm" .= False
             , "cloud_init" .= False
@@ -236,6 +237,7 @@ spec = sequential $ do
                 False
                 False
                 False
+                QgaDisabled
                 Nothing
                 False
                 False
@@ -404,8 +406,8 @@ spec = sequential $ do
         let alpha = NamedRef {nrId = 1, nrName = "alpha"}
             beta = NamedRef {nrId = 2, nrName = "beta"}
             vms =
-              [ VmInfo 1 "a" alpha VmRunning 1 512 False False False False Nothing False False "host" GraphicsVirtioVga True True True 120
-              , VmInfo 2 "b" beta VmStopped 2 1024 False False False False Nothing False False "host" GraphicsVirtioVga True True True 120
+              [ VmInfo 1 "a" alpha VmRunning 1 512 False False False False QgaUnknown Nothing False False "host" GraphicsVirtioVga True True True 120
+              , VmInfo 2 "b" beta VmStopped 2 1024 False False False False QgaUnknown Nothing False False "host" GraphicsVirtioVga True True True 120
               ]
             val = toJSON vms
         case val of

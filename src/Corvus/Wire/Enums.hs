@@ -11,6 +11,8 @@ module Corvus.Wire.Enums
   ( -- * VmStatus
     toCapnpVmStatus
   , fromCapnpVmStatus
+  , toCapnpGuestAgentState
+  , fromCapnpGuestAgentState
 
     -- * DriveInterface
   , toCapnpDriveInterface
@@ -67,6 +69,7 @@ where
 import qualified Capnp.Gen.Enums as CGE
 import qualified Corvus.Model as M
 import Corvus.Protocol.Disk (UploadIfExists (..))
+import Corvus.Protocol.Vm (GuestAgentState (..))
 import Corvus.Wire.Errors (WireError (..))
 
 toCapnpAudioDeviceModel :: M.AudioDeviceModel -> CGE.AudioDeviceModel
@@ -392,3 +395,22 @@ fromCapnpUploadIfExists = \case
   CGE.UploadIfExists'overwrite -> Right UploadOverwrite
   CGE.UploadIfExists'update -> Right UploadUpdate
   CGE.UploadIfExists'unknown' value -> Left (WireUnknownEnum "UploadIfExists" value)
+
+toCapnpGuestAgentState :: GuestAgentState -> CGE.GuestAgentState
+toCapnpGuestAgentState = \case
+  QgaUnknown -> CGE.GuestAgentState'unknown
+  QgaReachable -> CGE.GuestAgentState'reachable
+  QgaBusy -> CGE.GuestAgentState'busy
+  QgaUnreachable -> CGE.GuestAgentState'unreachable
+  QgaDisabled -> CGE.GuestAgentState'disabled
+  QgaInactive -> CGE.GuestAgentState'inactive
+
+fromCapnpGuestAgentState :: CGE.GuestAgentState -> Either WireError GuestAgentState
+fromCapnpGuestAgentState = \case
+  CGE.GuestAgentState'unknown -> Right QgaUnknown
+  CGE.GuestAgentState'reachable -> Right QgaReachable
+  CGE.GuestAgentState'busy -> Right QgaBusy
+  CGE.GuestAgentState'unreachable -> Right QgaUnreachable
+  CGE.GuestAgentState'disabled -> Right QgaDisabled
+  CGE.GuestAgentState'inactive -> Right QgaInactive
+  CGE.GuestAgentState'unknown' n -> Left (WireUnknownEnum "GuestAgentState" n)

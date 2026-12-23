@@ -523,6 +523,7 @@ class TestBuildPipeline(SingleNodeCase):
         daemon split them post-completion.
         """
 
+        self.install_node_client_certs()
         token = secrets.token_hex(4)
         base_disk = "corvus-test-vm:latest"
         tpl_name = f"corvus-it-build-tpl-{token}"
@@ -550,6 +551,10 @@ class TestBuildPipeline(SingleNodeCase):
             f'              echo "streaming-marker $i"\n'
             f"              sleep 1\n"
             f"            done\n"
+            f'            echo "qga-before $CORVUS_BAKEVM_ID"\n'
+            f"            sleep 35\n"
+            f'            echo "qga-during $CORVUS_BAKEVM_ID"\n'
+            f"            sleep 5\n"
             f"      cleanup: always\n"
             f"      waitForShutdownSec: 300"
         )
@@ -560,8 +565,34 @@ class TestBuildPipeline(SingleNodeCase):
             # client is the only way to distinguish "arrived live"
             # from "arrived in a final batch".
             timeline: list[tuple[float, BuildStreamItem]] = []
+            health_before = None
+            checked_busy = False
             for ev in self.client.build_stream_text(pipeline_yaml):
                 timeline.append((time.monotonic(), ev))
+                if not isinstance(ev, BuildStepOutput):
+                    continue
+                if ev.line.startswith(("qga-before ", "qga-during ")):
+                    marker, raw_vm_id = ev.line.split()
+                    vm_id = int(raw_vm_id)
+                    info = next(vm for vm in self.client.vms.list() if vm.id == vm_id)
+                    if marker == "qga-before":
+                        health_before = info.last_healthcheck
+                    else:
+                        assert info.status == "running"
+                        assert info.guest_agent_state == "busy"
+                        assert health_before is not None
+                        assert info.last_healthcheck == health_before
+                        output = self.node.run(
+                            "/opt/corvus/bin/crv vm list --no-borders --columns=ID,QGA"
+                        ).stdout.decode()
+                        row = next(
+                            line.split()
+                            for line in output.splitlines()
+                            if line.split()[:1] == [str(vm_id)]
+                        )
+                        assert row == [str(vm_id), "BUSY"], output
+                        checked_busy = True
+            assert checked_busy
 
             # Pull out the (step_index → BuildStepEnd time) map so
             # we can compare each BuildStepOutput's timestamp to

@@ -138,6 +138,7 @@ createTestServerState pool basePath = do
   connCount <- newTVarIO 0
   shutdownFlag <- newTVarIO False
   agents <- newTVarIO mempty
+  gaObservations <- newTVarIO mempty
   gaSubs <- newTVarIO mempty
   taskSubs <- newTVarIO mempty
   vmStatsRing <- newTVarIO mempty
@@ -158,6 +159,7 @@ createTestServerState pool basePath = do
           , ssQemuConfig = defaultQemuConfig {qcBasePath = Just basePath}
           , ssLogLevel = logLevel
           , ssAgents = agents
+          , ssGuestAgentObservations = gaObservations
           , ssGuestAgentSubs = gaSubs
           , ssTaskProgressSubs = taskSubs
           , ssVmStatsRing = vmStatsRing

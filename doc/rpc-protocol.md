@@ -163,7 +163,7 @@ either consumes or produces:
   clients.
 - **`GuestAgentStatusSink`** -- one-way push from
   `Vm.subscribeGuestAgent`. Each poll cycle the daemon pushes a
-  `GuestAgentStatus` (reachable, enabled, last healthcheck) for
+  `GuestAgentStatus` (state, enabled, last successful healthcheck) for
   every subscriber.
 - **`TaskProgressSink`** -- one-way push from
   `TaskManager.subscribe`. The schema defines `started`,
@@ -420,7 +420,7 @@ references before sending.
 ```python
 class GAStatusSinkImpl(streams.GuestAgentStatusSink.Server):
     async def push(self, status, _context):
-        print(f"vm {status.vmId}: reachable={status.reachable}, "
+        print(f"vm {status.vmId}: state={status.state}, "
               f"last_hc_nanos={status.lastHealthcheck}")
 
 mgr = (await daemon.vms()).mgr
@@ -480,6 +480,11 @@ all authorized keys for the existing account; the default appends. Cloud-init
 configuration does not govern this operation. VM and guest-agent errors retain
 their existing wire codes; invalid usernames and empty assignments use
 `internal_error`.
+
+Protocol version 13 adds `GuestAgentState` to VM list and detail responses
+and replaces the guest-agent stream’s reachability flag with that enum.
+The nodeagent reports connection contention separately from other deferred
+probes. Deploy clients, the daemon, and the nodeagent with matching schemas.
 
 Protocol version 12 adds the administrative `offline` state and replaces
 `Node.drain()` and the administrative-state fields in `Node.edit` with

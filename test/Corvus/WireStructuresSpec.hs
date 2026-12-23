@@ -95,7 +95,7 @@ spec = do
     it "normalizes absent drive media to the wire default" $
       fromCapnpDriveInfo (toCapnpDriveInfo (vmDrive {V.diMedia = Nothing})) `shouldBe` Right (vmDrive {V.diMedia = Just minBound})
     it "stores VM node references as nested IDs and names" $ do
-      let GV.VmInfo {GV.node = Common.NamedRef {Common.id = ident, Common.name = name}, GV.cpuCount = cpus, GV.ram = ram} = toCapnpVmInfo (V.VmInfo 3 "web" node VmRunning 4 4096 True False True False Nothing True False "host" GraphicsVga True False True 120)
+      let GV.VmInfo {GV.node = Common.NamedRef {Common.id = ident, Common.name = name}, GV.cpuCount = cpus, GV.ram = ram} = toCapnpVmInfo (V.VmInfo 3 "web" node VmRunning 4 4096 True False True False V.QgaUnknown Nothing True False "host" GraphicsVga True False True 120)
       (ident, name, cpus, ram) `shouldBe` (1, "node", 4, 4096)
     it "encodes build failure as failure with no artifact" $ do
       let S.BuildEvent {S.union' = variant} = toCapnpBuildEvent (B.BuildEnd (Left "failure"))
@@ -129,7 +129,7 @@ spec = do
   describe "Wire VM structures" $ do
     mapM_
       (\info -> it (show info) $ fromCapnpVmInfo (toCapnpVmInfo info) `shouldBe` Right info)
-      [V.VmInfo 3 "web" node VmRunning 4 4096 True False True False (Just timestamp) True False "host" GraphicsVga True False True 120, V.VmInfo 4 "empty" node VmStopped 1 1024 False True False True Nothing False True "qemu64" GraphicsVirtioVga False True False 120]
+      [V.VmInfo 3 "web" node VmRunning 4 4096 True False True False V.QgaBusy (Just timestamp) True False "host" GraphicsVga True False True 120, V.VmInfo 4 "empty" node VmStopped 1 1024 False True False True V.QgaUnknown Nothing False True "qemu64" GraphicsVirtioVga False True False 120]
     mapM_
       (\drive -> it (show drive) $ fromCapnpDriveInfo (toCapnpDriveInfo drive) `shouldBe` Right drive)
       [vmDrive, vmDrive {V.diDiskImage = Nothing}]
@@ -178,4 +178,4 @@ vmNic = V.NetIfInfo 3 minBound NetworkE1000 "bridge0" "aa:bb:cc:dd:ee:ff" (Just 
 vmAudio :: V.AudioDeviceInfo
 vmAudio = V.AudioDeviceInfo 4 AudioSpice AudioIntelHda "options"
 vmDetails :: V.VmDetails
-vmDetails = V.VmDetails 3 "web" node timestamp VmRunning 4 4096 (Just "description") [vmDrive] [vmNic] [vmAudio] True "/monitor" (Just 5900) (Just 7) True False True "/serial" "/guest" True False True (Just cloudInit) (Just timestamp) True (Just "failure") (Just timestamp) False "host" GraphicsQxlVga V.zeroVmStats 120
+vmDetails = V.VmDetails 3 "web" node timestamp VmRunning 4 4096 (Just "description") [vmDrive] [vmNic] [vmAudio] True "/monitor" (Just 5900) (Just 7) True False True "/serial" "/guest" True False True (Just cloudInit) V.QgaReachable (Just timestamp) True (Just "failure") (Just timestamp) False "host" GraphicsQxlVga V.zeroVmStats 120

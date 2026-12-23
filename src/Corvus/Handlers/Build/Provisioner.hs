@@ -94,7 +94,7 @@ runProvisioners parentCtx sink vmId b = do
 -- step's own @env:@ — later @export@ wins in the assembled command.
 buildCorvusEnv :: ServerState -> Build -> Int64 -> TaskId -> IO [(Text, Text)]
 buildCorvusEnv state b vmId parentTaskId = do
-  mDetails <- runSqlPool (getVmDetails (ssQemuConfig state) vmId) (ssDbPool state)
+  mDetails <- runSqlPool (getVmDetails state vmId) (ssDbPool state)
   let bakeJson = case mDetails of
         Just d -> TE.decodeUtf8 (LBS.toStrict (Aeson.encode d))
         Nothing -> "null"

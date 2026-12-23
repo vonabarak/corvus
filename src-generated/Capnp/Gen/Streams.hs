@@ -1354,7 +1354,7 @@ data instance C.Parsed GuestAgentStatus
         {vmId :: (RP.Parsed Std_.Int64)
         ,lastHealthcheck :: (RP.Parsed Std_.Int64)
         ,enabled :: (RP.Parsed Std_.Bool)
-        ,reachable :: (RP.Parsed Std_.Bool)
+        ,state :: (RP.Parsed Capnp.Gen.ById.Xbf9b09f64c0dd40d.GuestAgentState)
         ,message :: (RP.Parsed Basics.Text)}
     deriving(Generics.Generic)
 deriving instance (Std_.Show (C.Parsed GuestAgentStatus))
@@ -1363,14 +1363,14 @@ instance (C.Parse GuestAgentStatus (C.Parsed GuestAgentStatus)) where
     parse raw_ = (GuestAgentStatus <$> (GH.parseField #vmId raw_)
                                    <*> (GH.parseField #lastHealthcheck raw_)
                                    <*> (GH.parseField #enabled raw_)
-                                   <*> (GH.parseField #reachable raw_)
+                                   <*> (GH.parseField #state raw_)
                                    <*> (GH.parseField #message raw_))
 instance (C.Marshal GuestAgentStatus (C.Parsed GuestAgentStatus)) where
     marshalInto raw_ GuestAgentStatus{..} = (do
         (GH.encodeField #vmId vmId raw_)
         (GH.encodeField #lastHealthcheck lastHealthcheck raw_)
         (GH.encodeField #enabled enabled raw_)
-        (GH.encodeField #reachable reachable raw_)
+        (GH.encodeField #state state raw_)
         (GH.encodeField #message message raw_)
         (Std_.pure ())
         )
@@ -1380,8 +1380,8 @@ instance (GH.HasField "lastHealthcheck" GH.Slot GuestAgentStatus Std_.Int64) whe
     fieldByLabel  = (GH.dataField 0 1 64 0)
 instance (GH.HasField "enabled" GH.Slot GuestAgentStatus Std_.Bool) where
     fieldByLabel  = (GH.dataField 0 2 1 0)
-instance (GH.HasField "reachable" GH.Slot GuestAgentStatus Std_.Bool) where
-    fieldByLabel  = (GH.dataField 1 2 1 0)
+instance (GH.HasField "state" GH.Slot GuestAgentStatus Capnp.Gen.ById.Xbf9b09f64c0dd40d.GuestAgentState) where
+    fieldByLabel  = (GH.dataField 16 2 16 0)
 instance (GH.HasField "message" GH.Slot GuestAgentStatus Basics.Text) where
     fieldByLabel  = (GH.ptrField 0)
 data GuestAgentStatusSink 

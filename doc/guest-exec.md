@@ -82,6 +82,13 @@ When `guestAgent: true`, the daemon periodically pings the guest agent to verify
 1. **State transition**: VMs with guest agent go through a `starting` state and transition to `running` only after the first successful ping.
 2. **Network discovery**: the daemon queries `guest-network-get-interfaces` to discover guest IP addresses, visible in `crv vm show`.
 
+The `QGA` field in `crv vm list` and `crv vm show` reports guest-agent
+responsiveness. `BUSY` means a guest command held the connection when the
+probe ran. `UNREACHABLE` means an attempted probe failed. A successful ping
+updates the last successful healthcheck, which remains available while the
+agent is busy. A running VM with no observation from the last 30 seconds
+shows `UNKNOWN`. Guest-agent status is independent of VM lifecycle status.
+
 The health check interval is configurable via daemon settings (default: 5 seconds).
 
 ## Troubleshooting

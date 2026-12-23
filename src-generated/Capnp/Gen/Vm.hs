@@ -76,7 +76,8 @@ data instance C.Parsed VmInfo
         ,vsock :: (RP.Parsed Std_.Bool)
         ,balloon :: (RP.Parsed Std_.Bool)
         ,rng :: (RP.Parsed Std_.Bool)
-        ,startupTimeoutSec :: (RP.Parsed Std_.Word32)}
+        ,startupTimeoutSec :: (RP.Parsed Std_.Word32)
+        ,guestAgentState :: (RP.Parsed Capnp.Gen.ById.Xbf9b09f64c0dd40d.GuestAgentState)}
     deriving(Generics.Generic)
 deriving instance (Std_.Show (C.Parsed VmInfo))
 deriving instance (Std_.Eq (C.Parsed VmInfo))
@@ -99,7 +100,8 @@ instance (C.Parse VmInfo (C.Parsed VmInfo)) where
                          <*> (GH.parseField #vsock raw_)
                          <*> (GH.parseField #balloon raw_)
                          <*> (GH.parseField #rng raw_)
-                         <*> (GH.parseField #startupTimeoutSec raw_))
+                         <*> (GH.parseField #startupTimeoutSec raw_)
+                         <*> (GH.parseField #guestAgentState raw_))
 instance (C.Marshal VmInfo (C.Parsed VmInfo)) where
     marshalInto raw_ VmInfo{..} = (do
         (GH.encodeField #id id raw_)
@@ -121,6 +123,7 @@ instance (C.Marshal VmInfo (C.Parsed VmInfo)) where
         (GH.encodeField #balloon balloon raw_)
         (GH.encodeField #rng rng raw_)
         (GH.encodeField #startupTimeoutSec startupTimeoutSec raw_)
+        (GH.encodeField #guestAgentState guestAgentState raw_)
         (Std_.pure ())
         )
 instance (GH.HasField "id" GH.Slot VmInfo Std_.Int64) where
@@ -161,6 +164,8 @@ instance (GH.HasField "rng" GH.Slot VmInfo Std_.Bool) where
     fieldByLabel  = (GH.dataField 24 1 1 1)
 instance (GH.HasField "startupTimeoutSec" GH.Slot VmInfo Std_.Word32) where
     fieldByLabel  = (GH.dataField 32 4 32 120)
+instance (GH.HasField "guestAgentState" GH.Slot VmInfo Capnp.Gen.ById.Xbf9b09f64c0dd40d.GuestAgentState) where
+    fieldByLabel  = (GH.dataField 16 4 16 0)
 data VmDetails 
 type instance (R.ReprFor VmDetails) = (R.Ptr (Std_.Just R.Struct))
 instance (C.HasTypeId VmDetails) where
@@ -211,7 +216,8 @@ data instance C.Parsed VmDetails
         ,vsock :: (RP.Parsed Std_.Bool)
         ,balloon :: (RP.Parsed Std_.Bool)
         ,rng :: (RP.Parsed Std_.Bool)
-        ,startupTimeoutSec :: (RP.Parsed Std_.Word32)}
+        ,startupTimeoutSec :: (RP.Parsed Std_.Word32)
+        ,guestAgentState :: (RP.Parsed Capnp.Gen.ById.Xbf9b09f64c0dd40d.GuestAgentState)}
     deriving(Generics.Generic)
 deriving instance (Std_.Show (C.Parsed VmDetails))
 deriving instance (Std_.Eq (C.Parsed VmDetails))
@@ -249,7 +255,8 @@ instance (C.Parse VmDetails (C.Parsed VmDetails)) where
                             <*> (GH.parseField #vsock raw_)
                             <*> (GH.parseField #balloon raw_)
                             <*> (GH.parseField #rng raw_)
-                            <*> (GH.parseField #startupTimeoutSec raw_))
+                            <*> (GH.parseField #startupTimeoutSec raw_)
+                            <*> (GH.parseField #guestAgentState raw_))
 instance (C.Marshal VmDetails (C.Parsed VmDetails)) where
     marshalInto raw_ VmDetails{..} = (do
         (GH.encodeField #id id raw_)
@@ -286,6 +293,7 @@ instance (C.Marshal VmDetails (C.Parsed VmDetails)) where
         (GH.encodeField #balloon balloon raw_)
         (GH.encodeField #rng rng raw_)
         (GH.encodeField #startupTimeoutSec startupTimeoutSec raw_)
+        (GH.encodeField #guestAgentState guestAgentState raw_)
         (Std_.pure ())
         )
 instance (GH.HasField "id" GH.Slot VmDetails Std_.Int64) where
@@ -356,6 +364,8 @@ instance (GH.HasField "rng" GH.Slot VmDetails Std_.Bool) where
     fieldByLabel  = (GH.dataField 24 2 1 1)
 instance (GH.HasField "startupTimeoutSec" GH.Slot VmDetails Std_.Word32) where
     fieldByLabel  = (GH.dataField 32 7 32 120)
+instance (GH.HasField "guestAgentState" GH.Slot VmDetails Capnp.Gen.ById.Xbf9b09f64c0dd40d.GuestAgentState) where
+    fieldByLabel  = (GH.dataField 16 7 16 0)
 data VmStats 
 type instance (R.ReprFor VmStats) = (R.Ptr (Std_.Just R.Struct))
 instance (C.HasTypeId VmStats) where

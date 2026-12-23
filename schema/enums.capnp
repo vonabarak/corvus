@@ -198,3 +198,12 @@ enum UploadIfExists {
   skip @2;
   update @3;
 }
+
+enum GuestAgentState {
+  unknown @0;
+  reachable @1;
+  busy @2;
+  unreachable @3;
+  disabled @4;
+  inactive @5;
+}

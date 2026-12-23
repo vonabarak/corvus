@@ -163,7 +163,7 @@ struct GuestAgentStatus {
   vmId            @0 :Int64;
   lastHealthcheck @1 :Int64;    # POSIX nanoseconds; 0 == never
   enabled         @2 :Bool;
-  reachable       @3 :Bool;
+  state           @3 :Enums.GuestAgentState;
   message         @4 :Text;     # empty == no transient detail
 }
 

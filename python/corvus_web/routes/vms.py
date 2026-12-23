@@ -632,7 +632,7 @@ async def _guest_agent_ws(ws: WebSocket, vm_id: int, client: AsyncClient) -> Non
     cycle (default: 5 s) per subscriber. We forward each as one JSON
     frame:
 
-        {"vm_id": 7, "enabled": true, "reachable": true,
+        {"vm_id": 7, "enabled": true, "state": "reachable",
          "last_healthcheck": "2026-05-29T...", "message": null}
 
     Closing the WS drops the subscription handle, which prunes us

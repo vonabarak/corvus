@@ -813,6 +813,7 @@ struct VmStatusEntry {
   guestAgentDeferred @11 :Bool;
   guestAgentMessage @12 :Text;
   netIfsValid @13 :Bool;
+  guestAgentBusy @14 :Bool;
 }
 
 struct GuestNetIf {

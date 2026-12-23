@@ -39,7 +39,7 @@ splitComma = T.splitOn (T.singleton ',') . T.pack
 -- | Names derive from the actual table declarations, including extra columns.
 listColumnNames :: Command -> Maybe [String]
 listColumnNames command = case command of
-  VmList -> Just (map colName (vmColumns epoch))
+  VmList -> Just (map colName vmColumns)
   DiskList -> Just (map colName diskColumns)
   SnapshotList _ -> Just (map colName snapshotColumns)
   VmSnapshotList _ -> Just (map colName vmSnapshotColumns)

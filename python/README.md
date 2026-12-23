@@ -156,7 +156,7 @@ async def main():
 
             async def on_status(s):
                 print(
-                    f"vm {s.vm_id}: reachable={s.reachable}, last_hc={s.last_healthcheck}"
+                    f"vm {s.vm_id}: state={s.state}, last_hc={s.last_healthcheck}"
                 )
 
             sub = await vm.subscribe_guest_agent(on_status)

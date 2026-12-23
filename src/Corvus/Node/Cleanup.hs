@@ -77,7 +77,9 @@ corvusSwtpmArgvPattern runtimeDir =
 
 -- | Best-effort full cleanup. Each step logs + swallows failures
 -- so a half-broken host still gets as much cleaned up as
--- possible. Order matters: kill virtiofsd and swtpm before QEMU
+-- possible. Asynchronous cancellation still propagates if the
+-- agent is stopped while startup cleanup is running.
+-- Order matters: kill virtiofsd and swtpm before QEMU
 -- (virtiofsd's QEMU client is already going away; killing
 -- virtiofsd first prevents it from logging chardev errors during
 -- QEMU's last gasp), and scrub runtime dirs last (the sockets
@@ -153,7 +155,7 @@ signalAndReap kind pid = do
       alive <- isAlive pid
       when alive (threadDelay 100000 >> pollGone (n - 1))
     ignoreErr :: IO () -> IO ()
-    ignoreErr = E.handle (\(_ :: E.SomeException) -> pure ())
+    ignoreErr = E.handle (\(_ :: E.IOException) -> pure ())
 
 isAlive :: ProcessID -> IO Bool
 isAlive (CPid pid) = doesDirectoryExist ("/proc/" <> show pid)
@@ -163,7 +165,7 @@ isAlive (CPid pid) = doesDirectoryExist ("/proc/" <> show pid)
 pgrepArgv :: T.Text -> IO [ProcessID]
 pgrepArgv argPat = do
   r <-
-    E.try @E.SomeException $
+    E.try @E.IOException $
       readProcessWithExitCode "pgrep" ["-f", "--", T.unpack argPat] ""
   case r of
     Left _ -> pure []
@@ -197,7 +199,7 @@ corvusRuntimeDir = do
 rmTreeWarn :: FilePath -> FilePath -> LoggingT IO ()
 rmTreeWarn parent entry = do
   let path = parent </> entry
-  r <- liftIO (E.try @E.SomeException (removePathForcibly path))
+  r <- liftIO (E.try @E.IOException (removePathForcibly path))
   case r of
     Right () -> pure ()
     Left e ->

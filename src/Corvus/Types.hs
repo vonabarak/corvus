@@ -69,6 +69,7 @@ import Corvus.NetAgentClient (NetAgentClient)
 import Corvus.NodeAgentClient (NodeAgentClient)
 import qualified Corvus.NodeAgentClient as NOA
 import Corvus.OperationGuard (OperationGuard, newOperationGuard)
+import Corvus.Protocol.Vm (GuestAgentState)
 import Corvus.Qemu.Config (QemuConfig)
 import Corvus.TaskScope (TaskRegistry, newTaskRegistry)
 import qualified Corvus.TaskScope as TaskScope
@@ -124,6 +125,7 @@ data ServerState = ServerState
   -- their agent calls through 'withNodeAgent' / 'withNetAgent'
   -- which hard-error when the entry is missing or its agent
   -- field is 'Nothing'.
+  , ssGuestAgentObservations :: TVar (Map.Map (M.VmId, M.NodeId, Int64, Maybe Int64) (Int64, Double, GuestAgentState))
   , ssGuestAgentSubs :: TVar (Map.Map Int64 [C.Client CGS.GuestAgentStatusSink])
   -- ^ Per-VM 'vm.subscribeGuestAgent' subscriber lists. The
   -- guest-agent poller pushes a 'GuestAgentStatus' to each sink
@@ -227,6 +229,7 @@ newServerStateWithDatabase pool qemuConfig dbRuntimeInfo = do
   connCount <- newTVarIO 0
   shutdownFlag <- newTVarIO False
   agents <- newTVarIO Map.empty
+  gaObservations <- newTVarIO mempty
   gaSubs <- newTVarIO Map.empty
   taskSubs <- newTVarIO Map.empty
   vmStatsRing <- newTVarIO Map.empty
@@ -253,6 +256,7 @@ newServerStateWithDatabase pool qemuConfig dbRuntimeInfo = do
       , ssQemuConfig = qemuConfig
       , ssLogLevel = LevelInfo
       , ssAgents = agents
+      , ssGuestAgentObservations = gaObservations
       , ssGuestAgentSubs = gaSubs
       , ssTaskProgressSubs = taskSubs
       , ssVmStatsRing = vmStatsRing

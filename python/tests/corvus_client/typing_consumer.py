@@ -36,7 +36,7 @@ if TYPE_CHECKING:
         details: VmDetails = await vm.show()
 
         async def on_guest_agent(event: GuestAgentStatus) -> None:
-            _ = event.reachable
+            _ = event.state
 
         async def on_progress(event: TaskProgressEvent) -> None:
             _ = event.task_id

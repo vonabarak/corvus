@@ -66,7 +66,6 @@ import Data.Maybe (isJust)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
-import Data.Time (getCurrentTime)
 import Options.Applicative.BashCompletion (bashCompletionScript, fishCompletionScript, zshCompletionScript)
 import System.Exit (exitFailure, exitSuccess)
 import System.IO (hFlush, hPutStrLn, stderr, stdout)
@@ -144,9 +143,8 @@ runCommand opts = do
       VmList -> do
         r <- try @SomeException (CR.rpcVmList conn)
         case r of
-          Right vms -> do
-            now <- getCurrentTime
-            emitListResult fmt tableOpts (vmColumns now) "No VMs found." vms
+          Right vms ->
+            emitListResult fmt tableOpts vmColumns "No VMs found." vms
           Left e -> do
             emitRpcError fmt e $
               putStrLn ("Error: " ++ show e)

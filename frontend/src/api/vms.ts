@@ -11,7 +11,16 @@ export type GraphicsAdapter =
 
 /** Subset of fields returned by `/api/vms` (list view). Mirrors
  * corvus_client.types.VmInfo. */
+export type GuestAgentState =
+  | "unknown"
+  | "reachable"
+  | "busy"
+  | "unreachable"
+  | "disabled"
+  | "inactive";
+
 export interface VmInfo {
+  guest_agent_state: GuestAgentState;
   id: number;
   name: string;
   node: NamedRef;

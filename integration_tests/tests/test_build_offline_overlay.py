@@ -17,7 +17,7 @@ import yaml
 
 
 @pytest.mark.slow
-@pytest.mark.timeout(3600)
+@pytest.mark.timeout(1800)
 class TestBuildOfflineOverlay(SingleNodeCase):
     @contextmanager
     def _resources(self) -> Generator[str]:

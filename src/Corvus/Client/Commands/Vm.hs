@@ -50,7 +50,7 @@ import Corvus.Client.Output (TableOpts, emitListResult, emitOk, emitOkWith, emit
 import Corvus.Client.Output.Columns (vmColumns, vmSnapshotColumns)
 import Corvus.Client.Types (OutputFormat (..), WaitOptions (..))
 import Corvus.Model (EnumText (..), GraphicsAdapter, VmStatus (..))
-import Corvus.Protocol (AudioDeviceInfo (..), DriveInfo (..), DriveIo (..), NamedRef (..), NetIfInfo (..), NetIo (..), VmDetails (..), VmSnapshotInfo (..), VmStats (..))
+import Corvus.Protocol (AudioDeviceInfo (..), DriveInfo (..), DriveIo (..), NamedRef (..), NetIfInfo (..), NetIo (..), VmDetails (..), VmSnapshotInfo (..), VmStats (..), guestAgentStateText)
 import Corvus.Wire.Common (entityRefFromText)
 import Data.Aeson (toJSON)
 import qualified Data.ByteString as BS
@@ -481,6 +481,7 @@ printVmDetails vm = do
   case vdCloudInitConfig vm of
     Just _ -> printField "Cloud-init Config" "custom"
     Nothing -> pure ()
+  printField "QGA" (T.unpack (T.toUpper (guestAgentStateText (vdGuestAgentState vm))))
   printField "Healthcheck" (maybe "(no data)" (formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S") (vdHealthcheck vm))
   printField "Monitor" (T.unpack (vdMonitorSocket vm))
   if vdHeadless vm

@@ -6,7 +6,9 @@
 -- per-VM payload including attached drives, network interfaces, and an
 -- optional custom cloud-init config.
 module Corvus.Protocol.Vm
-  ( VmInfo (..)
+  ( GuestAgentState (..)
+  , guestAgentStateText
+  , VmInfo (..)
   , DriveInfo (..)
   , NetIfInfo (..)
   , AudioDeviceInfo (..)
@@ -26,9 +28,25 @@ import Corvus.Protocol.NamedRef (NamedRef)
 import Data.Aeson (ToJSON (..), genericToJSON)
 import Data.Int (Int64)
 import Data.Text (Text)
+import qualified Data.Text as T
 import Data.Time (UTCTime)
 import Data.Word (Word32, Word64)
 import GHC.Generics (Generic)
+
+data GuestAgentState
+  = QgaUnknown
+  | QgaReachable
+  | QgaBusy
+  | QgaUnreachable
+  | QgaDisabled
+  | QgaInactive
+  deriving stock (Eq, Show, Enum, Bounded)
+
+guestAgentStateText :: GuestAgentState -> Text
+guestAgentStateText = T.toLower . T.drop 3 . T.pack . show
+
+instance ToJSON GuestAgentState where
+  toJSON = toJSON . guestAgentStateText
 
 -- | VM summary for list view
 data VmInfo = VmInfo
@@ -47,6 +65,7 @@ data VmInfo = VmInfo
   , viGuestAgent :: !Bool
   , viTpm :: !Bool
   , viCloudInit :: !Bool
+  , viGuestAgentState :: !GuestAgentState
   , viHealthcheck :: !(Maybe UTCTime)
   , viAutostart :: !Bool
   , viRebootQuirk :: !Bool
@@ -138,6 +157,7 @@ data VmDetails = VmDetails
   -- ^ Whether cloud-init is enabled for this VM
   , vdCloudInitConfig :: !(Maybe CloudInitInfo)
   -- ^ Custom cloud-init configuration (Nothing = using defaults)
+  , vdGuestAgentState :: !GuestAgentState
   , vdHealthcheck :: !(Maybe UTCTime)
   -- ^ Last successful guest agent ping time
   , vdAutostart :: !Bool

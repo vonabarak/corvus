@@ -5,15 +5,17 @@ module Corvus.Handlers.Vm.Query
   , handleVmShow
   , listVms
   , getVmDetails
+  , resolveGuestAgentState
   )
 where
 
+import Control.Concurrent.STM (readTVarIO)
 import Control.Monad.IO.Class (liftIO)
 import Corvus.Handlers.Disk.Db (diskImageNodeFilePathFor)
 import Corvus.Model hiding (DriveFormat, VmStatus)
 import qualified Corvus.Model as M
 import Corvus.Protocol
-import Corvus.Qemu (QemuConfig, getGuestAgentSocket, getMonitorSocket, getSerialSocket)
+import Corvus.Qemu (getGuestAgentSocket, getMonitorSocket, getSerialSocket)
 import Corvus.Types
 import Data.Int (Int64)
 import Data.List (isPrefixOf)
@@ -21,32 +23,35 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Text as T
 import Database.Persist
 import Database.Persist.Sql (SqlPersistT, runSqlPool)
+import GHC.Clock (getMonotonicTime)
 import System.FilePath ((</>))
 
 handleVmList :: ServerState -> IO Response
 handleVmList state = do
-  vms <- runSqlPool listVms (ssDbPool state)
+  vms <- runSqlPool (listVms state) (ssDbPool state)
   pure $ RespVmList vms
 
 -- | Handle VM show command
 handleVmShow :: ServerState -> Int64 -> IO Response
 handleVmShow state vmId = do
-  result <- runSqlPool (getVmDetails (ssQemuConfig state) vmId) (ssDbPool state)
+  result <- runSqlPool (getVmDetails state vmId) (ssDbPool state)
   case result of
     Nothing -> pure RespVmNotFound
     Just details -> pure $ RespVmDetails details
 
-listVms :: SqlPersistT IO [VmInfo]
-listVms = do
+listVms :: ServerState -> SqlPersistT IO [VmInfo]
+listVms state = do
+  observations <- liftIO $ readTVarIO (ssGuestAgentObservations state)
+  now <- liftIO getMonotonicTime
   vms <- selectList [] [Asc M.VmName]
   -- Bulk-fetch the nodes so we can stamp the display name on each
   -- VM row without an N+1 of single-row gets. Empty fallback for
   -- a (rare) Vm whose Node row has been deleted under it.
   nodes <- selectList [] []
   let nameOf = Map.fromList [(entityKey n, M.nodeName (entityVal n)) | n <- nodes]
-  pure $ map (toVmInfo nameOf) vms
+  pure $ map (toVmInfo (resolveGuestAgentState now observations) nameOf) vms
   where
-    toVmInfo nameOf (Entity key vm) =
+    toVmInfo agentState nameOf (Entity key vm) =
       VmInfo
         { viId = fromSqlKey key
         , viName = vmName vm
@@ -63,6 +68,7 @@ listVms = do
         , viStartupTimeoutSec = vmStartupTimeoutSec vm
         , viTpm = vmTpm vm
         , viCloudInit = vmCloudInit vm
+        , viGuestAgentState = agentState key vm
         , viHealthcheck = vmHealthcheck vm
         , viAutostart = vmAutostart vm
         , viRebootQuirk = vmRebootQuirk vm
@@ -76,13 +82,16 @@ listVms = do
 -- | Get full VM details. Re-exported so 'Corvus.Handlers.Build' can
 -- read the bake VM and expose its identity to provisioner shell steps
 -- (see @CORVUS_BAKEVM*@ environment variables).
-getVmDetails :: QemuConfig -> Int64 -> SqlPersistT IO (Maybe VmDetails)
-getVmDetails config vmId = do
+getVmDetails :: ServerState -> Int64 -> SqlPersistT IO (Maybe VmDetails)
+getVmDetails state vmId = do
+  let config = ssQemuConfig state
   let key = toSqlKey vmId :: VmId
   mVm <- get key
   case mVm of
     Nothing -> pure Nothing
     Just vm -> do
+      observations <- liftIO $ readTVarIO (ssGuestAgentObservations state)
+      now <- liftIO getMonotonicTime
       drives <- selectList [M.DriveVmId ==. key] [Asc M.DriveId]
       netIfs <- selectList [M.NetworkInterfaceVmId ==. key] []
       audioDevices <- selectList [M.AudioDeviceVmId ==. key] [Asc M.AudioDeviceId]
@@ -147,6 +156,7 @@ getVmDetails config vmId = do
             , vdTpm = vmTpm vm
             , vdCloudInit = vmCloudInit vm
             , vdCloudInitConfig = ciInfo
+            , vdGuestAgentState = resolveGuestAgentState now observations key vm
             , vdHealthcheck = vmHealthcheck vm
             , vdAutostart = vmAutostart vm
             , vdErrorMessage = vmErrorMessage vm
@@ -252,4 +262,17 @@ getVmDetails config vmId = do
           , niIpAddress = networkInterfaceIpAddress netIf
           }
 
--- | Check if all networks referenced by a VM's network interfaces are running.
+-- | Resolve QGA status for the current runtime from recent observations.
+resolveGuestAgentState
+  :: Double
+  -> Map.Map (M.VmId, M.NodeId, Int64, Maybe Int64) (Int64, Double, GuestAgentState)
+  -> M.VmId
+  -> M.Vm
+  -> GuestAgentState
+resolveGuestAgentState now observations key vm
+  | not (vmGuestAgent vm) = QgaDisabled
+  | vmStatus vm /= M.VmRunning = QgaInactive
+  | Just (_, received, outcome) <- Map.lookup (key, vmNodeId vm, vmLifecycleRevision vm, vmRuntimeGeneration vm) observations
+  , now - received < 30 =
+      outcome
+  | otherwise = QgaUnknown

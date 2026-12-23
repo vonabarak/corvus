@@ -42,6 +42,7 @@ struct VmInfo {
   balloon         @16 :Bool = true;
   rng             @17 :Bool = true;
   startupTimeoutSec @18 :UInt32 = 120;
+  guestAgentState @19 :Enums.GuestAgentState;
 }
 
 struct VmDetails {
@@ -90,6 +91,7 @@ struct VmDetails {
   balloon             @31 :Bool = true;
   rng                 @32 :Bool = true;
   startupTimeoutSec @33 :UInt32 = 120;
+  guestAgentState @34 :Enums.GuestAgentState;
 }
 
 # Per-VM resource consumption sample. Cumulative counters + the

@@ -143,17 +143,17 @@ def test_guest_agent_badge_states(qapp: QApplication, bridge: _MockBridge) -> No
         w._vm_id = 5
         bridge.guest_agent_event.emit(
             5,
-            GuestAgentStatus(vm_id=5, enabled=True, reachable=True),
+            GuestAgentStatus(vm_id=5, enabled=True, state="reachable"),
         )
-        assert "running" in w._guest_badge.text()
+        assert "reachable" in w._guest_badge.text()
         bridge.guest_agent_event.emit(
             5,
-            GuestAgentStatus(vm_id=5, enabled=True, reachable=False),
+            GuestAgentStatus(vm_id=5, enabled=True, state="busy"),
         )
-        assert "error" in w._guest_badge.text()
+        assert "busy" in w._guest_badge.text()
         bridge.guest_agent_event.emit(
             5,
-            GuestAgentStatus(vm_id=5, enabled=False, reachable=False),
+            GuestAgentStatus(vm_id=5, enabled=False, state="disabled"),
         )
         assert "disabled" in w._guest_badge.text()
     finally:

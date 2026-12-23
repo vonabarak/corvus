@@ -27,14 +27,19 @@ module Corvus.VmStatusSinkSpec (spec) where
 import qualified Capnp as C
 import qualified Capnp.Gen.Nodeagent as CGNA
 import qualified Capnp.Gen.Vm as CGVM
+import Control.Concurrent.STM (readTVarIO)
+import Corvus.Handlers.Vm.Query (resolveGuestAgentState)
 import Corvus.Handlers.VmStatusSink (applyNodeStats, newDaemonVmStatusSink)
 import qualified Corvus.Model as M
 import qualified Corvus.Node.NodeStats as NS
 import Corvus.Node.StatusFreshness (newStatusFreshness)
-import Corvus.Types (ServerState)
+import Corvus.Protocol.Vm (GuestAgentState (..))
+import Corvus.Types (ServerState (ssGuestAgentObservations))
 import qualified Data.Text as T
+import Data.Time.Clock (getCurrentTime)
 import Database.Persist (get, getJust, update, (=.))
 import Database.Persist.Sql (toSqlKey)
+import GHC.Clock (getMonotonicTime)
 import Supervisors (withSupervisor)
 import Test.DSL.Core (getDbPool, getTempDir, runDb)
 import Test.Prelude
@@ -114,6 +119,7 @@ spec = sequential $ withTestDb $ do
                   , CGNA.lifecycleRevision = M.vmLifecycleRevision vm
                   , CGNA.runtimeGeneration = 7
                   , CGNA.guestAgentDeferred = False
+                  , CGNA.guestAgentBusy = False
                   , CGNA.guestAgentMessage = ""
                   , CGNA.netIfsValid = True
                   , CGNA.startupError = ""
@@ -127,10 +133,11 @@ spec = sequential $ withTestDb $ do
         fmap M.vmSpicePort current `shouldBe` Just (Just 5901)
 
   describe "deferred and stale guest health" $ do
-    testCase "a busy probe neither stamps health nor promotes a loading VM" $ do
-      vmId <- insertVm "busy-health" VmLoading
+    testCase "busy and failed probes preserve health and only affect the current runtime" $ do
+      vmId <- insertRunningVmWithGuestAgent "busy-health"
       let key = toSqlKey vmId :: M.VmId
-      runDb $ update key [M.VmRuntimeGeneration =. Just 7]
+      lastSuccess <- liftIO getCurrentTime
+      runDb $ update key [M.VmRuntimeGeneration =. Just 7, M.VmHealthcheck =. Just lastSuccess]
       vm <- runDb $ getJust key
       state <- mkState
       liftIO $ withSupervisor $ \sup -> do
@@ -149,23 +156,35 @@ spec = sequential $ withTestDb $ do
                 , CGNA.lifecycleRevision = M.vmLifecycleRevision vm
                 , CGNA.runtimeGeneration = 7
                 , CGNA.guestAgentDeferred = True
+                , CGNA.guestAgentBusy = True
                 , CGNA.guestAgentMessage = "health probe deferred: connection busy"
                 , CGNA.netIfsValid = False
                 , CGNA.startupError = ""
                 }
-            send e =
+            send tick e =
               C.callP
                 #onSnapshot
                 CGNA.VmStatusSink'onSnapshot'params
-                  { CGNA.snapshot = CGNA.VmStatusSnapshot 0 [e] (statsWithVersion NS.agentVersion)
+                  { CGNA.snapshot = CGNA.VmStatusSnapshot tick [e] (statsWithVersion NS.agentVersion)
                   }
                 sink
                 >>= C.waitPipeline
-        _ <- send entry
-        pure ()
+        let check expected = do
+              observations <- readTVarIO (ssGuestAgentObservations state)
+              now <- getMonotonicTime
+              resolveGuestAgentState now observations key vm `shouldBe` expected
+              resolveGuestAgentState (now + 31) observations key vm `shouldBe` QgaUnknown
+              resolveGuestAgentState now observations key (vm {M.vmRuntimeGeneration = Just 8}) `shouldBe` QgaUnknown
+        _ <- send 3 entry
+        check QgaBusy
+        let failed = entry {CGNA.guestAgentBusy = False, CGNA.guestAgentDeferred = False, CGNA.guestAgentOk = False}
+        _ <- send 2 failed
+        check QgaBusy
+        _ <- send 4 failed
+        check QgaUnreachable
       current <- runDb $ get key
       liftIO $ do
-        fmap M.vmStatus current `shouldBe` Just VmLoading
+        fmap M.vmStatus current `shouldBe` Just VmRunning
         fmap M.vmHealthcheck current `shouldBe` Just (M.vmHealthcheck vm)
 
     testCase "a successful ping from an old generation cannot promote the current VM" $ do
@@ -193,6 +212,7 @@ spec = sequential $ withTestDb $ do
                 False
                 ""
                 True
+                False
         _ <-
           C.callP
             #onSnapshot

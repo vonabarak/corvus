@@ -150,8 +150,8 @@ dispatchVm cfg qgaConns ledger subs vmId = do
     Nothing -> pure ()
     Just live -> do
       clk <- PS.getClkTck
-      entry <- buildEntry ledger "dispatch" cfg qgaConns subs clk (vmId, live)
       now <- millisNow
+      entry <- buildEntry ledger "dispatch" cfg qgaConns subs clk (vmId, live)
       stats <- NS.readNodeStats (subsStorage subs) (guestAgentLogger qgaConns) cfg
       published <- mapM (validateObservation ledger clk) (catMaybes [entry])
       let snapshot =
@@ -250,7 +250,8 @@ buildEntry ledger origin cfg qgaConns subs clk (vmId, live) = do
           event LevelDebug "status_ping_end" ("deferred=" <> shown (deferred || not committed) <> " reachable=" <> shown ok)
           pure $
             (baseEntry vmId live CGNA.VmAgentState'running qpid 0 ok pingedAt wireIfs stats startupError)
-              { CGNA.guestAgentDeferred = deferred || not committed
+              { CGNA.guestAgentDeferred = deferred || not committed || (enabled && not probe)
+              , CGNA.guestAgentBusy = probe && committed && deferred
               , CGNA.guestAgentMessage = if enabled then message else "Guest agent disabled"
               , CGNA.netIfsValid = valid && committed
               }
@@ -278,7 +279,7 @@ validateObservation ledger clk (live, before, entry) = atomically $ do
         Just code -> baseEntry vmId live (if code == 0 then CGNA.VmAgentState'stopped else CGNA.VmAgentState'errored) (fromIntegral (L.vlsQemuPid live)) (fromIntegral code) False 0 [] (zeroVmStats clk) (Just (CGNA.startupError entry))
         Nothing ->
           if before /= after || fst after > 0 || pending
-            then entry {CGNA.guestAgentDeferred = True, CGNA.netIfsValid = False, CGNA.guestAgentMessage = "Runtime lifecycle changed; observation deferred"}
+            then entry {CGNA.guestAgentDeferred = True, CGNA.guestAgentBusy = False, CGNA.netIfsValid = False, CGNA.guestAgentMessage = "Runtime lifecycle changed; observation deferred"}
             else entry
     _ -> Nothing
 
@@ -320,6 +321,7 @@ baseEntry vid live st qpid code ok pingedAt ifs stats startupError =
     , CGNA.lifecycleRevision = VS.vsLifecycleRevision (L.vlsSpec live)
     , CGNA.runtimeGeneration = VS.vsRuntimeGeneration (L.vlsSpec live)
     , CGNA.guestAgentDeferred = False
+    , CGNA.guestAgentBusy = False
     , CGNA.guestAgentMessage = T.empty
     , CGNA.netIfsValid = False
     , CGNA.startupError = fromMaybe T.empty startupError

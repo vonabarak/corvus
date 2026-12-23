@@ -9,6 +9,7 @@ integer fields (`0` ⇒ "absent") are collapsed to `None`. Timestamps
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import cast
 
 import capnp
 
@@ -106,6 +107,7 @@ def vm_info(r: capnp.lib.capnp._DynamicStructReader) -> t.VmInfo:
         tpm=r.tpm,
         cloud_init=r.cloudInit,
         autostart=r.autostart,
+        guest_agent_state=cast(t.GuestAgentState, str(r.guestAgentState)),
         last_healthcheck=_ts(r.lastHealthcheck),
         reboot_quirk=r.rebootQuirk,
         cpu_model=r.cpuModel,
@@ -188,6 +190,7 @@ def vm_details(r: capnp.lib.capnp._DynamicStructReader) -> t.VmDetails:
         tpm=r.tpm,
         cloud_init=r.cloudInit,
         cloud_init_config=cloud_init_info(r.cloudInitConfig) if r.cloudInit else None,
+        guest_agent_state=cast(t.GuestAgentState, str(r.guestAgentState)),
         last_healthcheck=_ts(r.lastHealthcheck),
         autostart=r.autostart,
         error_message=_nz_text(r.errorMessage),
@@ -646,7 +649,7 @@ def guest_agent_status(r: capnp.lib.capnp._DynamicStructReader) -> t.GuestAgentS
         vm_id=r.vmId,
         last_healthcheck=_ts(r.lastHealthcheck),
         enabled=r.enabled,
-        reachable=r.reachable,
+        state=cast(t.GuestAgentState, str(r.state)),
         message=_nz_text(r.message),
     )
 

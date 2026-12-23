@@ -33,14 +33,16 @@ import qualified Capnp.Gen.Nodeagent as CGNA
 import qualified Capnp.Gen.Streams as CGS
 import qualified Capnp.Gen.Vm as CGVm
 import Capnp.Rpc.Server (SomeServer)
-import Control.Concurrent.STM (atomically, modifyTVar', readTVarIO)
+import Control.Concurrent.STM (atomically, modifyTVar', readTVar, readTVarIO)
 import qualified Control.Exception as E
 import Control.Monad (forM_, when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Logger (logWarnN)
+import Corvus.Handlers.Vm.Query (resolveGuestAgentState)
 import qualified Corvus.Model as M
 import qualified Corvus.Node.NodeStats as NS
 import Corvus.Node.StatusFreshness (StatusFreshness, recordStatusSnapshot)
+import Corvus.Protocol.Vm (GuestAgentState (..))
 import Corvus.Rpc.Common (handleParsed)
 import Corvus.Rpc.Streams (callSink)
 import Corvus.Types
@@ -49,6 +51,7 @@ import Corvus.Types
   , runServerLogging
   , vmStatsRingCapacity
   )
+import Corvus.Wire.Enums (toCapnpGuestAgentState)
 import Data.Int (Int64)
 import Data.List (find)
 import qualified Data.Map.Strict as Map
@@ -59,6 +62,7 @@ import Data.Time (UTCTime, getCurrentTime, nominalDiffTimeToSeconds)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
 import Database.Persist
 import Database.Persist.Sql (SqlPersistT, runSqlPool)
+import GHC.Clock (getMonotonicTime)
 import System.Timeout (timeout)
 
 -- | Server-side handle. Owns a reference to 'ServerState' so
@@ -87,7 +91,9 @@ instance CGNA.VmStatusSink'server_ DaemonVmStatusSink where
             , CGNA.nodeStats = stats
             , CGNA.snapshotAtMillis = snapMs
             } = snap
-      forM_ entries (processEntry state)
+      now <- getMonotonicTime
+      atomically $ modifyTVar' (ssGuestAgentObservations state) (Map.filter (\(_, received, _) -> now - received < 30))
+      forM_ entries (processEntry state nid snapMs now)
       -- Per-tick node observation: stamp into the 'Node' row,
       -- bump the healthcheck timestamp, and clear the
       -- scheduler's pending RAM reservation for this node
@@ -98,14 +104,38 @@ instance CGNA.VmStatusSink'server_ DaemonVmStatusSink where
       pure CGNA.VmStatusSink'onSnapshot'results
 
 -- | Reconcile one 'VmStatusEntry' with daemon state.
-processEntry :: ServerState -> C.Parsed CGNA.VmStatusEntry -> IO ()
-processEntry state entry = do
-  let CGNA.VmStatusEntry {CGNA.vmId = vid, CGNA.lifecycleRevision = rev, CGNA.runtimeGeneration = gen} = entry
-  current <- runSqlPool (isCurrentRuntime vid rev gen) (ssDbPool state)
-  when current (processCurrentEntry state entry)
+processEntry :: ServerState -> M.NodeId -> Int64 -> Double -> C.Parsed CGNA.VmStatusEntry -> IO ()
+processEntry state node snapshot received entry = do
+  let CGNA.VmStatusEntry
+        { CGNA.vmId = vid
+        , CGNA.lifecycleRevision = rev
+        , CGNA.runtimeGeneration = gen
+        , CGNA.state = agentState
+        , CGNA.startupError = startupError
+        , CGNA.guestAgentBusy = busy
+        , CGNA.guestAgentDeferred = deferred
+        , CGNA.guestAgentOk = ok
+        } = entry
+  current <- runSqlPool (isCurrentRuntime node vid rev gen) (ssDbPool state)
+  when current $ do
+    let key = (M.toSqlKey vid, node, rev, Just gen)
+        outcome
+          | agentState /= CGNA.VmAgentState'running || not (T.null startupError) = QgaUnknown
+          | busy = QgaBusy
+          | deferred = QgaUnknown
+          | ok = QgaReachable
+          | otherwise = QgaUnreachable
+    accepted <- atomically $ do
+      observations <- readTVar (ssGuestAgentObservations state)
+      case Map.lookup key observations of
+        Just (previous, _, _) | previous > snapshot -> pure False
+        _ -> do
+          modifyTVar' (ssGuestAgentObservations state) (Map.insert key (snapshot, received, outcome))
+          pure True
+    when accepted (processCurrentEntry state node entry)
 
-processCurrentEntry :: ServerState -> C.Parsed CGNA.VmStatusEntry -> IO ()
-processCurrentEntry state entry = do
+processCurrentEntry :: ServerState -> M.NodeId -> C.Parsed CGNA.VmStatusEntry -> IO ()
+processCurrentEntry state node entry = do
   let CGNA.VmStatusEntry
         { CGNA.vmId = vmId
         , CGNA.lifecycleRevision = lifecycleRevision
@@ -137,7 +167,7 @@ processCurrentEntry state entry = do
   -- the network_interface table.
   when (ok && not deferred && T.null startupError) $ do
     let pingedAt = millisToUtc pingMillis
-    current <- runSqlPool (isCurrentRuntime vmId lifecycleRevision runtimeGeneration) pool
+    current <- runSqlPool (isCurrentRuntime node vmId lifecycleRevision runtimeGeneration) pool
     when current $ do
       runSqlPool (updateHealthcheck vmId pingedAt) pool
       when netIfsValid $ runSqlPool (updateGuestNetworkData vmId ifs) pool
@@ -176,7 +206,7 @@ processCurrentEntry state entry = do
   -- Fan out the per-VM GuestAgentStatus to anyone subscribed via
   -- @vm.subscribeGuestAgent@. Mirrors the old in-daemon poller's
   -- 'pushGuestAgentStatus' helper.
-  pushGuestAgentStatus state vmId ok pingMillis message
+  pushGuestAgentStatus state vmId message
 
 -- | A first-ping timeout is a startup failure, but QEMU remains live.
 -- Keep the SPICE port and other runtime resources for diagnostics.
@@ -296,13 +326,14 @@ markErroredFromAgent vmId lifecycleRevision runtimeGeneration exitCode = do
             ]
     _ -> pure ()
 
--- | Update the healthcheck timestamp on the VM.
-isCurrentRuntime :: Int64 -> Int64 -> Int64 -> SqlPersistT IO Bool
-isCurrentRuntime vmId lifecycleRevision runtimeGeneration = do
+-- | Check that the reporting node still owns this runtime.
+isCurrentRuntime :: M.NodeId -> Int64 -> Int64 -> Int64 -> SqlPersistT IO Bool
+isCurrentRuntime node vmId lifecycleRevision runtimeGeneration = do
   mVm <- get (M.toSqlKey vmId :: M.VmId)
   pure $ case mVm of
     Just vm ->
-      M.vmLifecycleRevision vm == lifecycleRevision
+      M.vmNodeId vm == node
+        && M.vmLifecycleRevision vm == lifecycleRevision
         && M.vmRuntimeGeneration vm == Just runtimeGeneration
         && M.vmStatus vm /= M.VmError
     Nothing -> False
@@ -408,32 +439,26 @@ pushVmStats state vmId stats = do
 -- subscriber registered for this VM. Subscribers whose @push@
 -- call raises are dropped from the registry, keeping the set
 -- self-pruning. Mirrors the daemon's old in-process poller helper.
-pushGuestAgentStatus :: ServerState -> Int64 -> Bool -> Int64 -> Text -> IO ()
-pushGuestAgentStatus state vmId reachable pingMillis message = do
+pushGuestAgentStatus :: ServerState -> Int64 -> Text -> IO ()
+pushGuestAgentStatus state vmId message = do
   subs <- readTVarIO (ssGuestAgentSubs state)
   let sinks = Map.findWithDefault [] vmId subs
   case sinks of
     [] -> pure ()
     _ -> do
       mVm <- runSqlPool (get (M.toSqlKey vmId :: M.VmId)) (ssDbPool state)
-      now <- getCurrentTime
-      let nanos t =
-            floor (nominalDiffTimeToSeconds (utcTimeToPOSIXSeconds t) * 1e9)
-              :: Int64
-          lastHc
-            | reachable && pingMillis > 0 =
-                pingMillis * 1000000
-            | reachable =
-                nanos now
-            | otherwise =
-                maybe 0 nanos (M.vmHealthcheck =<< mVm)
+      now <- getMonotonicTime
+      observations <- readTVarIO (ssGuestAgentObservations state)
+      let nanos t = floor (nominalDiffTimeToSeconds (utcTimeToPOSIXSeconds t) * 1e9)
+          lastHc = maybe 0 nanos (M.vmHealthcheck =<< mVm)
+          outcome = maybe QgaUnknown (resolveGuestAgentState now observations (M.toSqlKey vmId)) mVm
           status :: C.Parsed CGS.GuestAgentStatus
           status =
             CGS.GuestAgentStatus
               { CGS.vmId = vmId
               , CGS.lastHealthcheck = lastHc
               , CGS.enabled = maybe False M.vmGuestAgent mVm
-              , CGS.reachable = reachable
+              , CGS.state = toCapnpGuestAgentState outcome
               , CGS.message = message
               }
           params = CGS.GuestAgentStatusSink'push'params {CGS.status = status}

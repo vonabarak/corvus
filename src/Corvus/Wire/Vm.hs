@@ -33,28 +33,7 @@ import Corvus.Wire.Common
   , toCapnpNamedRef
   , toCapnpNamedRefOpt
   )
-import Corvus.Wire.Enums
-  ( fromCapnpAudioBackend
-  , fromCapnpAudioDeviceModel
-  , fromCapnpCacheType
-  , fromCapnpDriveFormat
-  , fromCapnpDriveInterface
-  , fromCapnpDriveMedia
-  , fromCapnpGraphicsAdapter
-  , fromCapnpNetInterfaceType
-  , fromCapnpNetworkDeviceModel
-  , fromCapnpVmStatus
-  , toCapnpAudioBackend
-  , toCapnpAudioDeviceModel
-  , toCapnpCacheType
-  , toCapnpDriveFormat
-  , toCapnpDriveInterface
-  , toCapnpDriveMedia
-  , toCapnpGraphicsAdapter
-  , toCapnpNetInterfaceType
-  , toCapnpNetworkDeviceModel
-  , toCapnpVmStatus
-  )
+import Corvus.Wire.Enums (fromCapnpAudioBackend, fromCapnpAudioDeviceModel, fromCapnpCacheType, fromCapnpDriveFormat, fromCapnpDriveInterface, fromCapnpDriveMedia, fromCapnpGraphicsAdapter, fromCapnpGuestAgentState, fromCapnpNetInterfaceType, fromCapnpNetworkDeviceModel, fromCapnpVmStatus, toCapnpAudioBackend, toCapnpAudioDeviceModel, toCapnpCacheType, toCapnpDriveFormat, toCapnpDriveInterface, toCapnpDriveMedia, toCapnpGraphicsAdapter, toCapnpGuestAgentState, toCapnpNetInterfaceType, toCapnpNetworkDeviceModel, toCapnpVmStatus)
 import Corvus.Wire.Errors (WireError)
 import Corvus.Wire.SharedDir (fromCapnpSharedDirInfo, toCapnpSharedDirInfo)
 import Corvus.Wire.Time (nanosToUtcTime, nanosToUtcTimeMaybe, utcTimeToNanos, utcTimeToNanosMaybe)
@@ -104,6 +83,7 @@ toCapnpVmInfo P.VmInfo {..} =
     , CGVm.startupTimeoutSec = fromIntegral viStartupTimeoutSec
     , CGVm.tpm = viTpm
     , CGVm.cloudInit = viCloudInit
+    , CGVm.guestAgentState = toCapnpGuestAgentState viGuestAgentState
     , CGVm.lastHealthcheck = utcTimeToNanosMaybe viHealthcheck
     , CGVm.autostart = viAutostart
     , CGVm.rebootQuirk = viRebootQuirk
@@ -117,6 +97,7 @@ toCapnpVmInfo P.VmInfo {..} =
 fromCapnpVmInfo :: C.Parsed CGVm.VmInfo -> Either WireError P.VmInfo
 fromCapnpVmInfo CGVm.VmInfo {..} = do
   status' <- fromCapnpVmStatus status
+  agentState <- fromCapnpGuestAgentState guestAgentState
   graphicsAdapter' <- fromCapnpGraphicsAdapter graphicsAdapter
   pure
     P.VmInfo
@@ -131,6 +112,7 @@ fromCapnpVmInfo CGVm.VmInfo {..} = do
       , P.viStartupTimeoutSec = fromIntegral startupTimeoutSec
       , P.viTpm = tpm
       , P.viCloudInit = cloudInit
+      , P.viGuestAgentState = agentState
       , P.viHealthcheck = nanosToUtcTimeMaybe lastHealthcheck
       , P.viAutostart = autostart
       , P.viRebootQuirk = rebootQuirk
@@ -262,6 +244,7 @@ toCapnpVmDetails P.VmDetails {..} sharedDirs stats =
     , CGVm.cloudInit = vdCloudInit
     , CGVm.cloudInitConfig =
         maybe (toCapnpCloudInitInfo emptyCloudInitInfo) toCapnpCloudInitInfo vdCloudInitConfig
+    , CGVm.guestAgentState = toCapnpGuestAgentState vdGuestAgentState
     , CGVm.lastHealthcheck = utcTimeToNanosMaybe vdHealthcheck
     , CGVm.autostart = vdAutostart
     , CGVm.errorMessage = fromMaybe mempty vdErrorMessage
@@ -297,6 +280,7 @@ fromCapnpVmDetails
   -> Either WireError (P.VmDetails, [PSD.SharedDirInfo])
 fromCapnpVmDetails CGVm.VmDetails {..} = do
   status' <- fromCapnpVmStatus status
+  agentState <- fromCapnpGuestAgentState guestAgentState
   graphicsAdapter' <- fromCapnpGraphicsAdapter graphicsAdapter
   drives' <- traverse fromCapnpDriveInfo drives
   netIfs' <- traverse fromCapnpNetIfInfo netIfs
@@ -330,6 +314,7 @@ fromCapnpVmDetails CGVm.VmDetails {..} = do
         , P.vdTpm = tpm
         , P.vdCloudInit = cloudInit
         , P.vdCloudInitConfig = if ci == emptyCloudInitInfo then Nothing else Just ci
+        , P.vdGuestAgentState = agentState
         , P.vdHealthcheck = nanosToUtcTimeMaybe lastHealthcheck
         , P.vdAutostart = autostart
         , P.vdErrorMessage = if errorMessage == mempty then Nothing else Just errorMessage
