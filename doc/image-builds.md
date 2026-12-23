@@ -902,8 +902,8 @@ Offline-overlay builds:
 
 From-scratch builds:
 
-- [Alpine build fixture](../yaml/corvus-test-vm-alpine/corvus-test-vm-alpine.yml) —
-  a separate recipe-build test fixture bootstrapped inside the Gentoo musl/OpenRC builder.
+- [AlmaLinux build fixture](../yaml/almalinux-10-minimal/almalinux-10-minimal.yml) —
+  a recipe-build test fixture installed offline from the AlmaLinux 10 DVD inside the Gentoo musl/OpenRC builder.
 
 Installer builds:
 

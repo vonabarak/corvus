@@ -1,0 +1,11 @@
+[Unit]
+Description=Forward VSOCK SSH to the local SSH server
+Requires=sshd.service
+After=sshd.service systemd-modules-load.service
+
+[Service]
+ExecStart=/usr/bin/socat VSOCK-LISTEN:22,reuseaddr,fork TCP4:127.0.0.1:22
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

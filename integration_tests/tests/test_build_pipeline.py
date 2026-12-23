@@ -72,6 +72,7 @@ class TestBuildPipeline(SingleNodeCase):
     base_images: ClassVar[list[str]] = [
         "corvus-test-vm:latest",
         "gentoo-musl-openrc-builder:stable",
+        "almalinux-10-dvd-iso:latest",
     ]
 
     def test_build_variable_defaults(self, tmp_path: Path) -> None:
@@ -194,7 +195,7 @@ class TestBuildPipeline(SingleNodeCase):
         [
             "corvus-test-node",
             "corvus-test-vm",
-            "corvus-test-vm-alpine",
+            "almalinux-10-minimal",
             "multi-os",
             "windows-server-2025",
             "gentoo",
@@ -414,28 +415,17 @@ class TestBuildPipeline(SingleNodeCase):
         finally:
             tpl.delete()
 
-    def test_builds_alpine_test_vm_image(self) -> None:
-        """Build Alpine, verify BIOS boot, and stop the VM through Corvus."""
-        probe = self.node.run(
-            "curl -fsSL --max-time 10 -o /dev/null "
-            "https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/APKINDEX.tar.gz",
-            check=False,
-        )
-        if probe.returncode in (6, 7, 28):
-            pytest.skip(
-                f"test node cannot reach the Alpine package mirror: {probe.stderr!r}"
-            )
-        assert probe.returncode == 0, probe.stderr
-
+    def test_builds_almalinux_test_vm_image(self) -> None:
+        """Build AlmaLinux offline, verify BIOS boot, and stop it through Corvus."""
         token = secrets.token_hex(4)
-        artifact_name = f"corvus-it-corvus-test-vm-alpine-{token}"
+        artifact_name = f"corvus-it-almalinux-10-minimal-{token}"
         build_path = (
-            REPO_ROOT / "yaml" / "corvus-test-vm-alpine" / "corvus-test-vm-alpine.yml"
+            REPO_ROOT / "yaml" / "almalinux-10-minimal" / "almalinux-10-minimal.yml"
         )
         doc = yamlmod.safe_load(preprocess_build_yaml(str(build_path)))
-        for step in doc["pipeline"]:
-            if "build" in step:
-                step["build"]["name"] = artifact_name
+        _, build_step, runtime_step = doc["pipeline"]
+        build_step["build"]["name"] = artifact_name
+        runtime_step["apply"]["templates"][0]["drives"][0]["diskImage"] = artifact_name
 
         pipeline_end = None
         for ev in self.client.build_stream_text(yamlmod.safe_dump(doc)):
@@ -445,7 +435,11 @@ class TestBuildPipeline(SingleNodeCase):
                 pipeline_end = ev
 
         assert pipeline_end is not None, "no BuildPipelineEnd event seen"
-        assert [build.name for build in pipeline_end.builds] == ["apply", artifact_name]
+        assert [build.name for build in pipeline_end.builds] == [
+            "apply",
+            artifact_name,
+            "apply",
+        ]
         assert all(not build.error_message for build in pipeline_end.builds), (
             pipeline_end
         )
@@ -453,50 +447,45 @@ class TestBuildPipeline(SingleNodeCase):
         assert build.artifact_disk_id, build
         artifact = self.client.disks.get(build.artifact_disk_id).show()
         assert artifact.name == artifact_name
+        assert artifact.format == "qcow2" and artifact.backing_image is None, artifact
         assert len(artifact.placements) == 1
         placement = artifact.placements[0]
         assert placement.node.name == self.node.short_name
-        assert placement.file_path.startswith("/home/corvus/VMs/BaseImages/Alpine/")
+        assert placement.file_path.startswith("/home/corvus/VMs/BaseImages/AlmaLinux/")
         assert not any(vm.name.startswith("__build_") for vm in self.client.vms.list())
 
-        name = f"{artifact_name}-bios"
-        vm = self.client.vms.create(
-            name,
-            cpu_count=1,
-            ram=536870912,
-            headless=True,
-            guest_agent=True,
-            cloud_init=False,
-            vsock=True,
+        template = self.client.templates.get("almalinux-10-minimal")
+        (drive,) = template.show().drives
+        assert drive.clone_strategy == "overlay"
+        assert drive.disk_image is not None and drive.disk_image.id == artifact.id
+
+        vm = template.instantiate(f"{artifact_name}-bios")
+        vm.start(wait=True)
+        result = vm.guest_exec(
+            '. /etc/os-release && test "$ID" = almalinux && test "${VERSION_ID%%.*}" = 10'
+            ' && test ! -d /sys/firmware/efi && test "$(ls /sys/class/net)" = lo'
         )
-        try:
-            self.client.disks.create_overlay(name, artifact_name, ephemeral=True)
-            vm.attach_disk(name, interface="virtio")
-            vm.start(wait=True)
-            result = vm.guest_exec(
-                '. /etc/os-release && test "$ID" = alpine && test ! -d /sys/firmware/efi'
-            )
-            assert result.exit_code == 0, result
+        assert result.exit_code == 0, result
 
-            cid = vm.show().vsock_cid
-            assert cid is not None
-            banner = self.node.run(
-                f"for attempt in $(seq 1 15); do "
-                f"timeout 2 socat -u VSOCK-CONNECT:{cid}:22 - | head -n 1 "
-                f"| grep '^SSH-' && exit 0; sleep 1; done; exit 1",
-                check=False,
+        cid = vm.show().vsock_cid
+        assert cid is not None
+        banner = self.node.run(
+            f"for attempt in $(seq 1 15); do "
+            f"timeout 2 socat -u VSOCK-CONNECT:{cid}:22 - | head -n 1 "
+            f"| grep '^SSH-' && exit 0; sleep 1; done; exit 1",
+            check=False,
+        )
+        if banner.returncode != 0:
+            diagnostics = vm.guest_exec(
+                "journalctl -b -u sshd -u vsock-sshd --no-pager; /usr/sbin/sshd -t"
             )
-            if banner.returncode != 0:
-                diagnostics = vm.guest_exec("rc-status -a; /usr/sbin/sshd -t")
-                details = "\n".join(
-                    (banner.stderr.decode(errors="replace"), str(diagnostics))
-                )
-                pytest.fail(f"VSOCK SSH failed: {details}")
+            details = "\n".join(
+                (banner.stderr.decode(errors="replace"), str(diagnostics))
+            )
+            pytest.fail(f"VSOCK SSH failed: {details}")
 
-            vm.stop(wait=True)
-            assert vm.show().status == "stopped"
-        finally:
-            vm.delete(force=True)
+        vm.stop(wait=True)
+        assert vm.show().status == "stopped"
 
     def test_provisioner_output_streams_live(self) -> None:
         """Provisioner stdout reaches the client line-by-line, not in

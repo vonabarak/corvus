@@ -227,8 +227,12 @@ with the serial password `corvus`, installs the shared harness SSH public
 key, and grants the account passwordless doas. SSH accepts public-key
 authentication and generates host keys on first boot.
 
-The full recipe-build integration test deliberately builds the separate Alpine
-fixture under `yaml/corvus-test-vm-alpine/` using the Gentoo musl/OpenRC builder
-and a user-mode NIC. It verifies BIOS boot, QGA, and VSOCK SSH, then stops the VM
-through Corvus. The published image stays on the disposable test node.
-To publish that fixture manually, run `make -C yaml/corvus-test-vm-alpine build`.
+The full recipe-build integration test builds the AlmaLinux fixture in
+`yaml/almalinux-10-minimal/`. It installs packages from the registered
+AlmaLinux 10 DVD inside the Gentoo builder, then verifies BIOS boot, QGA,
+VSOCK SSH, and shutdown through Corvus. Neither guest has a network interface.
+The test runs offline after its input images have been registered.
+
+Run `make -C yaml/almalinux-10-minimal build` to refresh the inputs and
+publish the fixture and its `almalinux-10-minimal` VM template. Use `ensure` to
+fill missing outputs only.

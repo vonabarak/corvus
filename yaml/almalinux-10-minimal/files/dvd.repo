@@ -1,0 +1,11 @@
+[BaseOS]
+name=AlmaLinux DVD BaseOS
+baseurl=file:///mnt/dvd/BaseOS
+gpgkey=file:///mnt/dvd/RPM-GPG-KEY-AlmaLinux-10
+enabled=1
+
+[AppStream]
+name=AlmaLinux DVD AppStream
+baseurl=file:///mnt/dvd/AppStream
+gpgkey=file:///mnt/dvd/RPM-GPG-KEY-AlmaLinux-10
+enabled=1

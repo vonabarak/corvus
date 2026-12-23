@@ -1,0 +1,187 @@
+# yaml-language-server: $schema=../../schema/json/build.schema.json
+---
+vars:
+  image_if_exists: update
+
+pipeline:
+  - apply:
+      templates:
+        - name: almalinux-10-minimal-bake
+          hidden: true
+          cpuCount: 4
+          ram: 2048M
+          cloudInit: true
+          guestAgent: true
+          headless: true
+          drives:
+            - diskImage: gentoo-musl-openrc-builder:stable
+              interface: virtio
+              strategy: overlay
+            # A CD-ROM attachment would take boot priority over Gentoo.
+            - diskImage: almalinux-10-dvd-iso:latest
+              interface: virtio
+              media: disk
+              readOnly: true
+              strategy: direct
+  - build:
+      name: almalinux-10-minimal
+      description: "Offline AlmaLinux 10 test image (BIOS, QGA, VSOCK SSH)"
+      template: almalinux-10-minimal-bake
+      strategy: from-scratch
+      cleanup: onSuccess
+      target:
+        ifExists: "{{ image_if_exists }}"
+        format: qcow2
+        size: 4G
+        compact: true
+        path: BaseImages/AlmaLinux/
+      shellDefaults:
+        preamble: "set -eux"
+        env:
+          work: /mnt/alma-build
+          runtime: /mnt/alma-build/root
+          target: /mnt/alma-build/root/mnt/target
+          disk: /dev/vdc
+      provisioners:
+        - shell: |
+            # Mount the DVD and prepare its DNF runtime.
+            dvd=/dev/vdb
+            mkdir "$work"
+            mkdir "$work/dvd" "$work/installer" "$work/upper" "$work/work" "$work/root"
+            test "$(blockdev --getro "$dvd")" = 1
+            test "$(blkid -s TYPE -o value "$dvd")" = iso9660
+            mount -t iso9660 -o ro "$dvd" "$work/dvd"
+            for file in BaseOS/repodata/repomd.xml AppStream/repodata/repomd.xml \
+                RPM-GPG-KEY-AlmaLinux-10 images/install.img; do
+              test -s "$work/dvd/$file"
+            done
+
+            mount -t squashfs -o loop,ro "$work/dvd/images/install.img" "$work/installer"
+            mount -t overlay overlay \
+              -o "lowerdir=$work/installer,upperdir=$work/upper,workdir=$work/work" "$work/root"
+            mkdir -p "$runtime/mnt/dvd" "$runtime/mnt/target"
+            mount --bind "$work/dvd" "$runtime/mnt/dvd"
+            test -x "$runtime/usr/bin/dnf"
+
+        - shell: |
+            # Partition and mount the blank BIOS target.
+            test "$(blockdev --getro "$disk")" = 0
+            test -z "$(wipefs --noheadings "$disk")"
+            sgdisk --new=1:2048:+1M --typecode=1:ef02 --change-name=1:"BIOS boot" \
+              --new=2:0:0 --typecode=2:8300 --change-name=2:"Linux root" "$disk"
+            partprobe "$disk"
+            partx -u "$disk" || true
+            udevadm settle --timeout=60 || true
+            for attempt in $(seq 1 60); do
+              if [ -b "${disk}1" ] && [ -b "${disk}2" ]; then break; fi
+              sleep 1
+            done
+            test -b "${disk}1" && test -b "${disk}2" || exit 1
+            mkfs.ext4 -q -L root "${disk}2"
+            mount "${disk}2" "$target"
+
+            mount --rbind /dev "$runtime/dev"
+            mount --make-rslave "$runtime/dev"
+            mount -t proc proc "$runtime/proc"
+            mount -t sysfs sysfs "$runtime/sys"
+
+        # Configure DNF to check signatures and exclude weak dependencies.
+        - file:
+            from: files/dnf.conf
+            to: /mnt/alma-build/root/mnt/dnf.conf
+
+        # Register the two local DVD repositories.
+        - file:
+            from: files/dvd.repo
+            to: /mnt/alma-build/root/mnt/repos/dvd.repo
+
+        - shell: |
+            # Install the minimal AlmaLinux system from the DVD.
+            chroot "$runtime" /usr/bin/dnf -y --noplugins --config=/mnt/dnf.conf \
+              --setopt=reposdir=/mnt/repos --installroot=/mnt/target --releasever=10 install \
+              almalinux-release bash coreutils systemd kernel-core kernel-modules-core \
+              kernel-modules dracut grub2-pc grub2-pc-modules grub2-tools e2fsprogs \
+              qemu-guest-agent openssh-server socat selinux-policy-targeted
+
+        # Stage the root filesystem table.
+        - file:
+            from: files/fstab
+            to: /mnt/alma-build/root/mnt/target/etc/fstab
+
+        # Stage the BIOS boot menu.
+        - file:
+            from: files/grub.cfg
+            to: /mnt/alma-build/root/mnt/target/boot/grub2/grub.cfg
+
+        - shell: |
+            # Install the kernel, initramfs, and BIOS bootloader.
+            root_uuid=$(blkid -s UUID -o value "${disk}2")
+            mkdir -p "$target/dev" "$target/proc" "$target/sys"
+            mount --rbind /dev "$target/dev"
+            mount --make-rslave "$target/dev"
+            mount -t proc proc "$target/proc"
+            mount -t sysfs sysfs "$target/sys"
+            chroot "$target" /usr/bin/bash -eux -s -- "$disk" "$root_uuid" <<'TARGET'
+            disk=$1
+            root_uuid=$2
+            set -- /usr/lib/modules/*/vmlinuz
+            test "$#" = 1
+            kernel_version=$(basename "$(dirname "$1")")
+            install -m 0644 "$1" "/boot/vmlinuz-$kernel_version"
+            dracut --force --no-hostonly --add-drivers 'virtio_pci virtio_blk ext4' \
+              "/boot/initramfs-$kernel_version.img" "$kernel_version"
+            grub2-install --target=i386-pc "$disk"
+            sed -i "s/@ROOT_UUID@/$root_uuid/g; s/@KERNEL_VERSION@/$kernel_version/g" /boot/grub2/grub.cfg
+            sed -i "s/@ROOT_UUID@/$root_uuid/g" /etc/fstab
+            TARGET
+
+        # Load the virtio VSOCK transport at boot.
+        - file:
+            from: files/vsock.conf
+            to: /mnt/alma-build/root/mnt/target/etc/modules-load.d/vsock.conf
+
+        # Bind sshd to the loopback interface.
+        - file:
+            from: files/40-vsock.conf
+            to: /mnt/alma-build/root/mnt/target/etc/ssh/sshd_config.d/40-vsock.conf
+
+        # Forward VSOCK port 22 to the local SSH server.
+        - file:
+            from: files/vsock-sshd.service
+            to: /mnt/alma-build/root/mnt/target/etc/systemd/system/vsock-sshd.service
+
+        - shell: |
+            # Enable guest access and reset the image identity.
+            chroot "$target" /usr/bin/bash -eux -s <<'TARGET'
+            grep -q '^FILTER_RPC_ARGS="--allow-rpcs=' /etc/sysconfig/qemu-ga
+            sed -i '/^FILTER_RPC_ARGS="--allow-rpcs=/ s/"$/,guest-exec,guest-exec-status"/' /etc/sysconfig/qemu-ga
+            systemctl enable qemu-guest-agent.service sshd.service vsock-sshd.service
+            truncate -s 0 /etc/machine-id
+            rm -f /etc/ssh/ssh_host_*
+            TARGET
+
+        - shell: |
+            # Label the target and unmount the build filesystems.
+            umount "$target/sys" "$target/proc"
+            umount -R "$target/dev"
+            chroot "$target" /usr/sbin/setfiles /etc/selinux/targeted/contexts/files/file_contexts /
+            umount "$target" "$runtime/sys" "$runtime/proc"
+            umount -R "$runtime/dev"
+            umount "$runtime/mnt/dvd" "$runtime" "$work/installer" "$work/dvd"
+            rm -rf "$work"
+
+  - apply:
+      templates:
+        - name: almalinux-10-minimal
+          description: Minimal AlmaLinux 10 (BIOS, QGA, VSOCK SSH)
+          cpuCount: 1
+          ram: 1024M
+          headless: true
+          cloudInit: false
+          guestAgent: true
+          vsock: true
+          drives:
+            - diskImage: almalinux-10-minimal
+              interface: virtio
+              strategy: overlay
+              discard: true
