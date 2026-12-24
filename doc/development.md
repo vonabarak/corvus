@@ -407,15 +407,28 @@ Use the implementation as the reference:
 | Python API and GUI/gateway flags | `python/corvus_client/`, `python/corvus_desktop/cli.py`, `python/corvus_web/cli.py` |
 | Build, tests, releases, image recipes | `make/`, recipe Makefiles under `yaml/`, test fixtures |
 
-When adding, renaming, or removing a first-party Markdown guide, update both the
-[manual's Documentation table](README.md#documentation) and the
+When adding, renaming, or removing a first-party Markdown guide, update the
 [categorized index](INDEX.md). Include guides outside `doc/`, recipe READMEs,
 and authored technical notes. Exclude agent policy and upstream vendored docs.
-Keep descriptions consistent in both catalogs and use relative links so guides
-work in a checkout and the release tree. Update `make/release.mk` when a guide
-outside the already copied trees needs staging. Source-code links in developer
-guides require a source checkout; a binary release contains documentation and
-examples, not the entire development tree.
+Keep Markdown links relative so they work in a checkout and the release tree.
+Update `make/release.mk` if a new guide needs explicit staging. Source-code links
+in a binary release require a source checkout. The site links to the matching
+GitHub revision.
+
+GitHub Actions publishes the documentation from `main`. In the repository’s
+**Settings → Pages**, set the source to **GitHub Actions**. After the workflow
+lands on `main`, it can also be run manually from the Actions tab.
+
+To preview the terminal theme locally, install Pandoc 3.14 and run:
+
+```sh
+make docs-site
+python3 -m http.server --directory build
+```
+
+Open <http://localhost:8000/docs-site/>. The build includes tracked Markdown
+under `doc/`, recipe READMEs, and the first-party guides explicitly selected in
+`scripts/docs-site/build.py`. Update that selection for guides in new locations.
 
 Before finishing a documentation change:
 

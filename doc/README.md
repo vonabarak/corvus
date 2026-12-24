@@ -282,56 +282,7 @@ crv completion fish > ~/.config/fish/completions/crv.fish
 
 ## Documentation
 
-See the [categorized index](INDEX.md) for the same catalog grouped by audience.
-
-These catalogs cover all first-party Markdown guides and recipe READMEs,
-including guides outside `doc/`. Agent policy and upstream vendored documentation
-are excluded. Developer source-code links require a source checkout.
-
-| Category | Guide | Covers |
-|---|---|---|
-| Getting started | [Project overview](../README.md) | Project purpose, components, and entry points |
-| Getting started | [Installation and quick start](README.md) | Runtime prerequisites, installation, single-host setup, and first VM |
-| Getting started | [Desktop interface](desktop-interface.md) | Install, connect, manage resources, and open native viewers |
-| Getting started | [Web interface](web-interface.md) | Gateway setup, browser consoles, recovery, and frontend development |
-| Getting started | [Troubleshooting](troubleshooting.md) | Connection, certificate, node, VM, network, and console diagnostics |
-| VMs and resources | [VM management](vm-management.md) | Create, edit, start, stop, save, monitor, and view VMs |
-| VMs and resources | [Disk management](disk-management.md) | Image versions and tags, placement, import/upload, attach, and cleanup |
-| VMs and resources | [Snapshots](snapshots.md) | Disk and full-machine checkpoints, rollback, and deletion |
-| VMs and resources | [Networking](networking.md) | Managed networks, interfaces, DNS, VDE, and port forwarding |
-| VMs and resources | [Multi-node deployments](multi-node.md) | Node registration, placement, agent connections, and maintenance |
-| VMs and resources | [VM migration](vm-migration.md) | Save-and-restore VM migration and agent-to-agent disk transfers |
-| VMs and resources | [Security](security.md) | Mutual TLS, certificate provisioning, renewal, and trust boundaries |
-| VMs and resources | [SSH keys](ssh-keys.md) | Assign keys for cloud-init and inject them explicitly through QGA |
-| VMs and resources | [Cloud-init](cloud-init.md) | NoCloud configuration, SSH key injection, ISO generation, and Windows |
-| VMs and resources | [Shared directories](shared-directories.md) | Node-local virtiofs shares and viewer-local SPICE folder sharing |
-| VMs and resources | [VM audio](vm-audio.md) | Sound cards, audio backends, playback, and microphone support |
-| VMs and resources | [Guest execution](guest-exec.md) | Execute commands through the QEMU guest agent |
-| VMs and resources | [Guest file transfers](guest-files.md) | Upload and download files through the QEMU guest agent |
-| VMs and resources | [Task history](task-history.md) | Inspect operations, wait for completion, and request cancellation |
-| VMs and resources | [List output columns](list-output.md) | Select text columns and use column completion |
-| VMs and resources | [Observability](observability.md) | Resource samples, Prometheus metrics, and Grafana queries |
-| Declarative configuration | [Templates](templates.md) | Reusable VM blueprints and instantiation |
-| Declarative configuration | [Apply configuration](apply-configuration.md) | Declare environments, image policies, and resource dependencies |
-| Declarative configuration | [Image builds](image-builds.md) | Procedural image pipelines, cache, provisioners, and editor schema |
-| Development and internals | [Architecture](architecture.md) | Component ownership, source layout, entities, and runtime patterns |
-| Development and internals | [Development guide](development.md) | Build dependencies, tests, implementation conventions, and doc maintenance |
-| Development and internals | [Database migrations](database-migrations.md) | Versioned SQLite/PostgreSQL upgrades, fixtures, and migration tests |
-| Development and internals | [VM lifecycle and fencing](vm-lifecycle.md) | State transitions, lifecycle revisions, and stale-start protection |
-| Development and internals | [RPC protocol](rpc-protocol.md) | Capabilities, shared records, errors, streams, and schema generation |
-| Development and internals | [Python client](../python/README.md) | Typed synchronous/asynchronous APIs, subscriptions, and examples |
-| Development and internals | [Integration test harness](../integration_tests/README.md) | Nested-VM prerequisites, test authoring, scheduling, and debugging |
-| Development and internals | [Developer node](dev-node.md) | Long-lived nested development environment and iteration workflow |
-| Development and internals | [Managed image recipes](test-images.md) | Build, check, clean, and rebuild image fixtures; import ownership |
-| Development and internals | [Corvus Gentoo image recipes](image-builder.md) | Build flavors and register custom recipes |
-| Development and internals | [QEMU command example](../qemu-command-example.md) | Annotated nodeagent-generated command and device topology |
-| Development and internals | [SPICE client maintenance](../frontend/src/lib/spice/README.md) | Vendored browser SPICE source and local extension rules |
-| Recipe guides | [AlmaLinux desktop](../yaml/almalinux-10-desktop/README.md) | Unattended AlmaLinux 10 GNOME installation with Kickstart |
-| Recipe guides | [Monitoring appliance](../yaml/corvus-monitor/README.md) | Prometheus/Grafana image, configuration, and deployment |
-| Recipe guides | [FreeBSD guest](../yaml/freebsd/README.md) | Headless FreeBSD image with serial console, QGA, and NoCloud |
-| Recipe guides | [Gentoo guests](../yaml/gentoo/README.md) | Cloud imports, headless guests, and development images |
-| Recipe guides | [Windows 11 base](../yaml/windows-11/README.md) | Generalized Windows 11 Pro base, template, and per-VM TPM |
-| Recipe guides | [Windows 11 desktop](../yaml/windows-11-desktop/README.md) | Desktop applications on the managed Windows 11 base |
+See the [categorized documentation index](INDEX.md) for all Corvus guides.
 
 ## Daemon Commands
 

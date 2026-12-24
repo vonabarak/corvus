@@ -1,0 +1,101 @@
+:root {
+  color-scheme: dark;
+  color: #a8d5ad;
+  background: #0b0f0c;
+  font-family: ui-monospace, "Cascadia Mono", "Liberation Mono", monospace;
+  line-height: 1.65;
+}
+
+body {
+  max-width: 88ch;
+  margin: auto;
+  padding: 1rem clamp(1rem, 4vw, 2.5rem) 3rem;
+  overflow-wrap: anywhere;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding-block: 0.7rem;
+  border-bottom: 1px solid #46654b;
+}
+
+h1, h2, h3, h4, h5, h6, a {
+  color: #7dff9b;
+}
+
+a {
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid #7dff9b;
+  outline-offset: 3px;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+pre, table {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 1rem;
+}
+
+pre {
+  padding: 0.85rem 1rem;
+  background: #161e18;
+  overflow-wrap: normal;
+}
+
+table {
+  display: block;
+  border-collapse: collapse;
+}
+
+th, td {
+  border: 1px solid #46654b;
+  padding: 0.35rem 0.65rem;
+  min-width: 7ch;
+}
+
+blockquote {
+  border-left: 2px solid #46654b;
+  margin-inline: 0;
+  padding-inline-start: 1rem;
+}
+
+:not(pre) > code {
+  background: #161e18;
+  padding-inline: 0.2em;
+}
+
+div.sourceCode {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+div.sourceCode,
+div.sourceCode code span {
+  color: #a8d5ad;
+  background-color: transparent;
+}
+
+div.sourceCode code :is(.kw, .cf, .im, .pp, .dt) {
+  color: #7dff9b;
+}
+
+div.sourceCode code :is(.st, .ch, .ss, .vs, .at, .fu) {
+  color: #b8e7c1;
+}
+
+div.sourceCode code :is(.co, .cv, .do, .an) {
+  color: #8dbb96;
+}
+
+div.sourceCode code :is(.al, .er, .wa, .dv, .bn, .fl) {
+  color: #dbeeb1;
+}

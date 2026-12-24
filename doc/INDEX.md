@@ -2,9 +2,7 @@
 
 These catalogs cover all first-party Markdown guides and recipe READMEs,
 including guides outside `doc/`. Agent policy and upstream vendored documentation
-are excluded. Developer source-code links require a source checkout.
-
-The [manual](README.md#documentation) also contains the full catalog as a table.
+are excluded. In a binary release, source-code links require a checkout.
 
 ## Getting started
 
@@ -48,6 +46,7 @@ The [manual](README.md#documentation) also contains the full catalog as a table.
 - [RPC protocol](rpc-protocol.md) — Capabilities, shared records, errors, streams, and schema generation
 - [Python client](../python/README.md) — Typed synchronous/asynchronous APIs, subscriptions, and examples
 - [Integration test harness](../integration_tests/README.md) — Nested-VM prerequisites, test authoring, scheduling, and debugging
+- [Integration test image inventory](../integration_tests/disk-images.md) — Disk images required by individual tests
 - [Developer node](dev-node.md) — Long-lived nested development environment and iteration workflow
 - [Managed image recipes](test-images.md) — Build, check, clean, and rebuild image fixtures; import ownership
 - [Corvus Gentoo image recipes](image-builder.md) — Build flavors and register custom recipes

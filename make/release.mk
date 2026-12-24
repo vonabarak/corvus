@@ -95,10 +95,10 @@ release: build
 	cp -r schema $(RELEASE_DIR)/schema
 	cp README.md $(RELEASE_DIR)/README.md
 	# Guides outside doc/ and yaml/ retain their source-relative paths so
-	# both documentation catalogs also work in the binary release.
+	# the documentation index also works in the binary release.
 	cp python/README.md $(RELEASE_DIR)/python/README.md
 	mkdir -p $(RELEASE_DIR)/integration_tests $(RELEASE_DIR)/frontend/src/lib/spice
-	cp integration_tests/README.md $(RELEASE_DIR)/integration_tests/README.md
+	cp integration_tests/README.md integration_tests/disk-images.md $(RELEASE_DIR)/integration_tests/
 	cp frontend/src/lib/spice/README.md $(RELEASE_DIR)/frontend/src/lib/spice/README.md
 	cp qemu-command-example.md $(RELEASE_DIR)/qemu-command-example.md
 	#

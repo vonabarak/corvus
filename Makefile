@@ -23,3 +23,7 @@ include make/quality.mk
 include make/ui.mk
 include make/vms.mk
 include make/release.mk
+
+.PHONY: docs-site
+docs-site:
+	python3 scripts/docs-site/build.py

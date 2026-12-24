@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$pagetitle$ · Corvus documentation</title>
+$if(highlighting-css)$
+  <style>$highlighting-css$</style>
+$endif$
+$for(css)$
+  <link rel="stylesheet" href="$css$">
+$endfor$
+</head>
+<body>
+  <header>
+    <nav aria-label="Documentation">
+      <a href="$home$">Home</a>
+      <a href="$quick-start$">Quick start</a>
+      <a href="$catalog$">All guides</a>
+      <a href="$source$">View Markdown</a>
+    </nav>
+  </header>
+  <main>
+$body$
+  </main>
+</body>
+</html>
