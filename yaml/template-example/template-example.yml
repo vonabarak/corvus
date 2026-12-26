@@ -7,8 +7,8 @@ drives:
   - diskImage: "almalinux:10"
     interface: "virtio"
     strategy: "overlay"  # options: clone, overlay, direct
-    size: 20G        # resize disk after instantiation
+    size: 20G            # resize disk after instantiation
 networkInterfaces:
-  - type: "vde"         # options: user, bridge, tap, vde
+  - type: "user"         # options: user, bridge, tap, vde, managed
 sshKeys:
   - name: "corvus"

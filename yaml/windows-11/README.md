@@ -23,7 +23,7 @@ keep the quotes because the URL may contain shell metacharacters:
 
 ```sh
 crv disk import windows-11-iso 'PASTE_MICROSOFT_DOWNLOAD_URL_HERE' \
-  --format raw --path ISOs/Windows11/ --wait
+  --format raw --path BaseImages/Windows/ --wait
 ```
 
 If you downloaded the ISO in your browser, upload it from the machine running
@@ -31,7 +31,7 @@ If you downloaded the ISO in your browser, upload it from the machine running
 
 ```sh
 crv disk upload windows-11-iso "$HOME/Downloads/windows-11.iso" \
-  --format raw --path ISOs/Windows11/
+  --format raw --path BaseImages/Windows/
 ```
 
 For an ISO already present on the Corvus node, use `crv disk import` with its
