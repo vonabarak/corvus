@@ -1,0 +1,9 @@
+[Unit]
+Description=Schedule Corvus task history cleanup
+
+[Timer]
+OnCalendar={{ on_calendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

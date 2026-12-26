@@ -24,8 +24,8 @@ import Corvus.Types
 -- Delegates to the Startup action which records itself as a task with subtasks.
 -- The recorded @clientName@ is the literal @"system"@ — there's no
 -- connecting client at boot time.
-handleStartup :: ServerState -> Int -> IO ()
-handleStartup state retentionDays = void $ runAction state "system" (Startup retentionDays)
+handleStartup :: ServerState -> IO ()
+handleStartup state = void $ runAction state "system" Startup
 
 --------------------------------------------------------------------------------
 -- Graceful Shutdown Handler

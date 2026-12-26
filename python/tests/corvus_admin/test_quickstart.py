@@ -136,7 +136,7 @@ def test_quickstart_happy_path(tmp_path: Path, patched_quickstart: _FakeRunner) 
     assert result.netd_cert_cn == "corvus-netd:primary"
     assert result.healthy is True
     # Three unit files installed (daemon, nodeagent, netd).
-    assert len(result.units_installed) == 3
+    assert len(result.units_installed) == 5
     assert any(".service" in u for u in result.units_installed)
 
 
@@ -205,7 +205,7 @@ def test_quickstart_skips_netd_when_no_privesc(
     assert result.netd_cert_cn is None
     assert result.privesc_tool is None
     # Two unit files installed (daemon + nodeagent only).
-    assert len(result.units_installed) == 2
+    assert len(result.units_installed) == 4
     # Warning text printed to caller.
     assert any("no privilege-escalation tool" in line for line in log_lines)
     # The warning mentions corvus-netd is being skipped.

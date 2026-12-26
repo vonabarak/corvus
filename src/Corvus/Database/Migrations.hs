@@ -17,6 +17,7 @@ import qualified Corvus.Database.Migrations.V013 as V013
 import qualified Corvus.Database.Migrations.V014 as V014
 import qualified Corvus.Database.Migrations.V015 as V015
 import qualified Corvus.Database.Migrations.V016 as V016
+import qualified Corvus.Database.Migrations.V017 as V017
 
 migrations :: [Migration]
-migrations = [V003.migration, V004.migration, V005.migration, V006.migration, V007.migration, V008.migration, V009.migration, V010.migration, V011.migration, V012.migration, V013.migration, V014.migration, V015.migration, V016.migration]
+migrations = [V003.migration, V004.migration, V005.migration, V006.migration, V007.migration, V008.migration, V009.migration, V010.migration, V011.migration, V012.migration, V013.migration, V014.migration, V015.migration, V016.migration, V017.migration]

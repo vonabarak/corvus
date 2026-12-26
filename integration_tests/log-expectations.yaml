@@ -213,7 +213,7 @@ classes:
           warnings: 0
           errors: 0
         corvus.log:
-          warnings: 2
+          warnings: 4
           errors: 1
   TestDisk:
     nodes:

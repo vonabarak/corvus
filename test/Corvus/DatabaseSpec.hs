@@ -202,10 +202,11 @@ spec = do
         runSqlPool
           ( do
               rawExecute "UPDATE node SET admin_state = 'draining'" []
+              rawExecute "DROP INDEX task_parent_idx" []
               writeSchemaVersion 15
           )
           pool
-        runDatabaseMigrations (envDatabaseConfig env) pool `shouldReturn` Right (SchemaMigrated 15 16)
+        runDatabaseMigrations (envDatabaseConfig env) pool `shouldReturn` Right (SchemaMigrated 15 currentSchemaVersion)
         states <- runSqlPool (rawSql "SELECT admin_state FROM node" []) pool
         states `shouldBe` [Single ("maintenance" :: T.Text)]
 

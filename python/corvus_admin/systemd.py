@@ -30,6 +30,7 @@ _BINARY_NAMES: dict[str, str] = {
     "nodeagent": "corvus-nodeagent",
     "netd": "corvus-netd",
     "web": "corvus-web",
+    "task-cleanup": "corvus-admin",
 }
 
 
@@ -59,6 +60,16 @@ _COMPONENTS: dict[str, tuple[str, str, bool]] = {
     "daemon": ("corvus.service.j2", "corvus.service", False),
     "nodeagent": ("corvus-nodeagent.service.j2", "corvus-nodeagent.service", False),
     "netd": ("corvus-netd.service.j2", "corvus-netd.service", True),
+    "task-cleanup": (
+        "corvus-task-cleanup.service.j2",
+        "corvus-task-cleanup.service",
+        False,
+    ),
+    "task-cleanup-timer": (
+        "corvus-task-cleanup.timer.j2",
+        "corvus-task-cleanup.timer",
+        False,
+    ),
     "web": ("corvus-web.service.j2", "corvus-web.service", False),
 }
 
@@ -100,6 +111,9 @@ def render_unit(
     database: str = "~/.local/share/corvus/corvus.db",
     bind_host: str = "127.0.0.1",
     bind_port: int = 8080,
+    older_than: str = "1y",
+    on_calendar: str = "*-*-* 03:00:00",
+    database_file: str = "",
 ) -> str:
     """Render a systemd unit for *component* (one of ``daemon``,
     ``nodeagent``, ``netd``, ``web``). The *binary_path* must be
@@ -136,6 +150,9 @@ def render_unit(
             database=database,
             bind_host=bind_host,
             bind_port=bind_port,
+            older_than=older_than,
+            on_calendar=on_calendar,
+            database_file=database_file,
         ),
     )
 

@@ -121,7 +121,7 @@ corvus --database postgresql://localhost/corvus
 
 ### Single-host setup (one command)
 
-For a turn-key single-node install, run `corvus-admin quickstart` after `make install`. It generates the CA, mints every component cert, writes systemd unit files (user-mode for daemon and nodeagent, system-mode for netd), brings up the services, and registers the node with the daemon. sudo or doas is auto-detected; if neither is available, corvus-netd is skipped with a warning and the daemon + nodeagent come up without network management.
+For a turn-key single-node install, run `corvus-admin quickstart` after `make install`. It generates the CA, mints every component cert, writes systemd unit files (user-mode for daemon and nodeagent, system-mode for netd), brings up the services, and registers the node with the daemon. sudo or doas is auto-detected; if neither is available, corvus-netd is skipped with a warning and the daemon + nodeagent come up without network management. Quickstart also enables the nightly task history cleanup timer. See [task retention](task-history.md#retention).
 
 ```bash
 corvus-admin quickstart

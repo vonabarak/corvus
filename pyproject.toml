@@ -19,6 +19,7 @@ dependencies = [
     # Jinja2 renders the systemd unit-file templates that
     # corvus-admin generates during `quickstart` / `deploy`.
     "jinja2>=3",
+    "psycopg>=3.2",
     # FastAPI + uvicorn power the `corvus-web` HTTP gateway.
     # The gateway is a thin REST + WebSocket bridge to the daemon's
     # Cap'n Proto RPC, built on top of `corvus_client.AsyncClient`.

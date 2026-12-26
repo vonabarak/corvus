@@ -60,12 +60,14 @@ class NodeShell:
         *,
         timeout_sec: float = 60.0,
         check: bool = True,
+        input_bytes: bytes | None = None,
     ) -> subprocess.CompletedProcess[bytes]:
         """Run `command` on the node via SSH over VSOCK. Returns
         the CompletedProcess (stdout/stderr captured)."""
         return subprocess.run(
             self._argv(command),
             capture_output=True,
+            input=input_bytes,
             timeout=timeout_sec,
             check=check,
         )

@@ -4,6 +4,33 @@ Every mutating operation in Corvus (creating a VM, importing a disk, applying a 
 
 Async operations (e.g., `crv disk import` without `--wait`, `crv apply` without `--wait`) return a task ID immediately. Use `crv task wait` to block until completion.
 
+## Retention
+
+Run `corvus-admin task cleanup 90d` to use the default user daemon database
+at `~/.local/share/corvus/corvus.db`. With `--system-service`, the default is
+`/var/lib/corvus/corvus.db`. Cleanup reports an error if the selected default
+file is missing.
+
+Run `corvus-admin task cleanup 90d --database /path/to/corvus.db` to delete
+completed task trees older than 90 days. The database can also be a PostgreSQL
+URL. An expired task's descendants are included even if they started later.
+Trees with running or queued tasks are kept. Periods use whole days (`d`),
+weeks (`w`), or 365-day years (`y`). The running daemon can share the database
+with cleanup after it has applied schema version 17.
+
+Quickstart enables the user timer. For an existing user installation, run:
+
+```sh
+corvus-admin deploy task-cleanup local --user-service --database "$HOME/.local/share/corvus/corvus.db"
+```
+
+Use the daemon's actual database setting. The service runs at 03:00 local time
+each day and keeps one year of history. Override these settings with
+`--on-calendar` and `--older-than`. For a system installation, use
+`--system-service` and an absolute `--binary-path` if the system-installed
+`corvus-admin` is outside `/usr/local/bin`. Check service results with
+`journalctl --user -u corvus-task-cleanup.service` for a user installation.
+
 ## Client identity
 
 Each Task row carries the `client_name` of the caller, surfaced as the `CLIENT` column in `crv task list` and as `Client:` in `crv task show`:

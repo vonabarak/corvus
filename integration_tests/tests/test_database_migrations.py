@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import io
 import shlex
 import subprocess
+import tarfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
+import psycopg
 import pytest
 from corvus_client import Client
 from corvus_test_harness.cases import SingleNodeCase
@@ -146,6 +149,14 @@ class DatabaseMigrationCase(SingleNodeCase):
             time.sleep(0.2)
         raise AssertionError("migrated nodeagent and netd did not authenticate")
 
+    def _assert_task_index(self) -> None:
+        query = (
+            "SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'task_parent_idx'"
+            if self.BACKEND == "postgresql"
+            else "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'task_parent_idx'"
+        )
+        assert "(parent)" in self._query(query)
+
     def test_01_upgrade_version_2_and_restart(self) -> None:
         self._prepare(historical=True)
         assert self._query("SELECT version FROM schema_version") == "2"
@@ -160,8 +171,9 @@ class DatabaseMigrationCase(SingleNodeCase):
             details = client.vms.get("migration-vm").show()
             assert details.name == "migration-vm"
             assert details.startup_timeout_sec == 120
-        assert "migrated from version 2 to 16" in self._logs()
-        assert self._query("SELECT version FROM schema_version") == "16"
+        assert "migrated from version 2 to 17" in self._logs()
+        assert self._query("SELECT version FROM schema_version") == "17"
+        self._assert_task_index()
         assert (
             self._query("SELECT graphics_adapter FROM vm WHERE id = 1") == "virtio-vga"
         )
@@ -236,9 +248,10 @@ class DatabaseMigrationCase(SingleNodeCase):
             assert client.vms.list() == []
         assert self._query("SELECT COUNT(*) FROM disk_image_build_identity") == "0"
         assert self._query("SELECT COUNT(*) FROM disk_image_upload_identity") == "0"
-        assert "Created database schema at version 16" in self._logs()
+        assert "Created database schema at version 17" in self._logs()
         assert "migrated from version" not in self._logs()
-        assert self._query("SELECT version FROM schema_version") == "16"
+        assert self._query("SELECT version FROM schema_version") == "17"
+        self._assert_task_index()
 
     def test_03_retired_migration_refuses_startup(self) -> None:
         self._prepare(historical=True)
@@ -266,6 +279,112 @@ class DatabaseMigrationCase(SingleNodeCase):
         assert "required migration 1 -> 2 is unavailable" in self._logs()
         assert self._query("SELECT version FROM schema_version") == "1"
         assert self._query("SELECT * FROM drive") == before
+
+    def test_04_bulk_task_cleanup(self) -> None:
+        self._prepare(historical=True)
+        self._start()
+        with self._connect():
+            pass
+
+        columns = "id, parent, started_at, subsystem, command, result, client_name"
+        old = "2000-01-01 00:00:00"
+        recent = "2099-01-01 00:00:00"
+        for depth in range(4):
+            parent = (
+                "CAST(NULL AS BIGINT)"
+                if depth == 0
+                else f"100000 + n * 4 + {depth - 1}"
+            )
+            started = old if depth == 0 else recent
+            self._execute(
+                f"WITH RECURSIVE numbers(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM numbers WHERE n < 19999) "
+                f"INSERT INTO task ({columns}) SELECT 100000 + n * 4 + {depth}, {parent}, "
+                f"'{started}', 'vm', 'bulk-fixture', 'success', 'cleanup-test' FROM numbers"
+            )
+        fixtures = [
+            (200000, None, recent, "success"),
+            (200001, 200000, old, "success"),
+            (200002, 200001, recent, "success"),
+            (200003, 200000, recent, "success"),
+        ]
+
+        def insert_fixtures(rows: list[tuple[int, int | None, str, str]]) -> None:
+            values = ", ".join(
+                f"({key}, {parent if parent is not None else 'NULL'}, '{started}', "
+                f"'vm', 'cleanup-fixture', '{result}', 'cleanup-test')"
+                for key, parent, started, result in rows
+            )
+            self._execute(f"INSERT INTO task ({columns}) VALUES {values}")
+
+        insert_fixtures(fixtures)
+        self._stop()
+        self._start()
+        with self._connect() as client:
+            self._assert_agents_connected(client)
+        assert (
+            self._query("SELECT COUNT(*) FROM task WHERE client_name = 'cleanup-test'")
+            == "80004"
+        )
+        insert_fixtures(
+            [
+                (210004, None, old, "success"),
+                (210005, 210004, old, "running"),
+                (210006, 210004, old, "not_started"),
+            ]
+        )
+
+        directory = self.shell.run("mktemp -d").stdout.decode().strip()
+        bundle = io.BytesIO()
+        with tarfile.open(fileobj=bundle, mode="w:gz") as archive:
+            archive.add(
+                FIXTURES.parents[2] / "python" / "corvus_admin",
+                arcname="corvus_admin",
+                filter=lambda entry: None if "__pycache__" in entry.name else entry,
+            )
+            if self.BACKEND == "postgresql":
+                assert psycopg.__file__ is not None
+                archive.add(
+                    Path(psycopg.__file__).parent,
+                    arcname="psycopg",
+                    filter=lambda entry: None if "__pycache__" in entry.name else entry,
+                )
+        self.shell.run(
+            shlex.join(["tar", "-xz", "-C", directory]), input_bytes=bundle.getvalue()
+        )
+        database = (
+            f"postgresql://corvus@/{DATABASE}?host=/var/run/postgresql"
+            if self.BACKEND == "postgresql"
+            else SQLITE_PATH
+        )
+        command = shlex.join(
+            [
+                "env",
+                f"PYTHONPATH={directory}",
+                "PSYCOPG_IMPL=python",
+                "python3",
+                "-m",
+                "corvus_admin",
+                "task",
+                "cleanup",
+                "90d",
+                "--database",
+                database,
+            ]
+        )
+        assert (
+            "Deleted 80002 tasks."
+            in self.shell.run(command, timeout_sec=180).stdout.decode()
+        )
+        assert self._query(
+            "SELECT id, parent FROM task WHERE client_name = 'cleanup-test' ORDER BY id"
+        ) == (
+            "200000|\n"
+            "200003|200000\n"
+            "210004|\n"
+            "210005|210004\n"
+            "210006|210004"
+        )
+        assert "Deleted 0 tasks." in self.shell.run(command).stdout.decode()
 
 
 class TestDatabaseMigrationsPostgresql(DatabaseMigrationCase):

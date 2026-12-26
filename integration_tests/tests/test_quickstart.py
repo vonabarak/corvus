@@ -39,6 +39,7 @@ from collections.abc import Iterator
 import pytest
 from corvus_test_harness import Crv, HostBinary, ImageReady, TestNode
 from corvus_test_harness.cases import IntegrationTestCase, state_for
+from corvus_test_harness.sqlite import SqliteDatabase
 from corvus_test_harness.topology import NodeSpec, Topology
 
 # Where the harness mounts the host's repo when ``attach_source=True``.
@@ -103,6 +104,9 @@ def _shrun(
 
 # ---------------------------------------------------------------------------
 # Test class
+
+
+QUICKSTART_DATABASE = "/home/corvus/.local/share/corvus/quickstart-test.db"
 
 
 class TestQuickstart(IntegrationTestCase):
@@ -229,7 +233,8 @@ class TestQuickstart(IntegrationTestCase):
 
         cp = _shrun(
             self.node,
-            "corvus-admin quickstart --node-name self --listen-ip 127.0.0.1 --healthcheck-timeout 60",
+            f"corvus-admin quickstart --node-name self --listen-ip 127.0.0.1 "
+            f"--healthcheck-timeout 60 --database {QUICKSTART_DATABASE}",
             check=False,
             timeout_sec=180.0,
         )
@@ -273,6 +278,30 @@ class TestQuickstart(IntegrationTestCase):
             f"corvus-netd.service (system) not active.\n"
             f"stdout: {cp.stdout.decode().strip()!r} stderr: {cp.stderr.decode().strip()!r}"
         )
+
+    def test_task_cleanup_user_timer(self) -> None:
+        timer = "corvus-task-cleanup.timer"
+        service = "corvus-task-cleanup.service"
+        _shrun(
+            self.node,
+            f"systemctl --user is-enabled {timer} && systemctl --user is-active {timer}",
+        )
+        timer_contents = _shrun(self.node, f"systemctl --user cat {timer}").stdout
+        service_contents = _shrun(self.node, f"systemctl --user cat {service}").stdout
+        assert b"OnCalendar=*-*-* 03:00:00" in timer_contents
+        assert b"Persistent=true" in timer_contents
+        assert b"Type=oneshot" in service_contents
+        assert b"task cleanup 1y" in service_contents
+        with SqliteDatabase(self.node, QUICKSTART_DATABASE) as database:
+            database.execute(
+                "INSERT INTO task (started_at, subsystem, command, result, client_name) VALUES "
+                "('2000-01-01 00:00:00', 'vm', 'old', 'success', 'quickstart-test'), "
+                "('2099-01-01 00:00:00', 'vm', 'recent', 'success', 'quickstart-test')"
+            )
+            _shrun(self.node, f"systemctl --user start {service}")
+            assert database.query(
+                "SELECT command FROM task WHERE client_name = 'quickstart-test'"
+            ) == [["recent"]]
 
     def test_06_crv_status_works(self) -> None:
         """The CLI talks to the user-mode daemon via its Unix

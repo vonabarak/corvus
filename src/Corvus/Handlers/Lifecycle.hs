@@ -17,7 +17,6 @@ module Corvus.Handlers.Lifecycle
 where
 
 import Control.Concurrent.STM (readTVarIO)
-import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Logger (logInfoN)
 import Corvus.Action
@@ -28,7 +27,6 @@ import Corvus.Types
 import qualified Data.Map.Strict as Map
 import Data.Maybe (isJust)
 import qualified Data.Text as T
-import Data.Time (addUTCTime, getCurrentTime)
 import Database.Persist
 import Database.Persist.Sql (runSqlPool)
 
@@ -37,17 +35,15 @@ import Database.Persist.Sql (runSqlPool)
 --------------------------------------------------------------------------------
 
 -- | Daemon startup: clean stale state, start namespace, autostart networks and VMs.
-newtype Startup = Startup {startupRetentionDays :: Int}
+data Startup = Startup
 
 instance Action Startup where
   actionSubsystem _ = SubSystem
   actionCommand _ = "startup"
-  actionExecute ctx (Startup retentionDays) = do
+  actionExecute ctx Startup = do
     let state = acState ctx
         taskKey = acTaskId ctx
         pool = ssDbPool state
-    now <- getCurrentTime
-
     runServerLogging state $ do
       -- Mark stale "running" and "not_started" tasks as error (daemon crashed while processing)
       liftIO $ runSqlPool (updateWhere [TaskResult <-. [TaskRunning, TaskNotStarted], TaskId !=. taskKey] [TaskResult =. TaskError, TaskMessage =. Just "Daemon restarted"]) pool
@@ -84,25 +80,19 @@ instance Action Startup where
         then logInfoN "corvus-netd connection ready (one or more nodes)"
         else logInfoN "corvus-netd not yet connected; networking will retry once agent is up"
 
-      -- Autostart (both VMs and networks) has moved to the
-      -- per-node supervisor's onConnect callbacks: see
-      -- 'autostartVmsOnNode' / 'autostartNetworksOnNode' wired
-      -- in 'Corvus.NodeSupervisor.runNodeAgentLoop' and
-      -- 'runNetdLoop'. The startup-task autostart used to race
-      -- the supervisor's first dial — by the time it asked the
-      -- node-agent for a vsock CID the registry was empty and
-      -- the VM landed in 'VmError'. Firing autostart from the
-      -- onConnect callback closes that race: 'ssAgents' is
-      -- guaranteed populated before the autostart query runs.
-      -- Each per-node hook is gated by 'claimAutostartSlot' so
-      -- it fires exactly once per supervisor lifetime, not on
-      -- every reconnect.
-
-      -- Delete old task entries
-      when (retentionDays > 0) $ do
-        let cutoff = addUTCTime (fromIntegral $ negate $ retentionDays * 86400) now
-        liftIO $ runSqlPool (deleteWhere [TaskStartedAt <. cutoff]) pool
-        logInfoN $ "Cleaned up tasks older than " <> T.pack (show retentionDays) <> " days"
+    -- Autostart (both VMs and networks) has moved to the
+    -- per-node supervisor's onConnect callbacks: see
+    -- 'autostartVmsOnNode' / 'autostartNetworksOnNode' wired
+    -- in 'Corvus.NodeSupervisor.runNodeAgentLoop' and
+    -- 'runNetdLoop'. The startup-task autostart used to race
+    -- the supervisor's first dial — by the time it asked the
+    -- node-agent for a vsock CID the registry was empty and
+    -- the VM landed in 'VmError'. Firing autostart from the
+    -- onConnect callback closes that race: 'ssAgents' is
+    -- guaranteed populated before the autostart query runs.
+    -- Each per-node hook is gated by 'claimAutostartSlot' so
+    -- it fires exactly once per supervisor lifetime, not on
+    -- every reconnect.
 
     pure RespStartupComplete
 

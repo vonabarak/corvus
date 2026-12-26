@@ -26,6 +26,7 @@ Conventions:
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import uuid
 from collections.abc import Sequence
@@ -50,6 +51,7 @@ SYSTEM_CERT_DIR = "/etc/corvus"
 SYSTEM_CERT_MODE = 0o644
 SYSTEM_KEY_MODE = 0o600
 SYSTEM_DATABASE_PATH = "/var/lib/corvus/corvus.db"
+USER_DATABASE_PATH = "~/.local/share/corvus/corvus.db"
 SYSTEM_DIR_MODE = 0o755
 
 
@@ -495,6 +497,86 @@ _BINARY_NAMES: dict[str, str] = {
 }
 
 
+def deploy_task_cleanup(
+    runner: Runner,
+    *,
+    database: str,
+    user_service: bool,
+    binary_path: str | None = None,
+    older_than: str = "1y",
+    on_calendar: str = "*-*-* 03:00:00",
+    dry_run: bool = False,
+) -> list[str]:
+    from corvus_admin.task_cleanup import is_postgres, retention, validate_database
+
+    validate_database(database)
+    retention(older_than)
+    if not is_postgres(database) and not Path(database).is_absolute():
+        raise ValueError("scheduled SQLite cleanup requires an absolute database path")
+    if not on_calendar or "\n" in on_calendar or "\r" in on_calendar:
+        raise ValueError("provide a single systemd calendar expression")
+
+    mode: systemd_mod.InstallMode = "user" if user_service else "system"
+    unit_dir = (
+        systemd_mod.SYSTEMD_USER_DIR if user_service else systemd_mod.SYSTEMD_SYSTEM_DIR
+    )
+    components = ("task-cleanup", "task-cleanup-timer")
+    if dry_run:
+        return [
+            f"{unit_dir}/{systemd_mod.unit_filename(component)}"
+            for component in components
+        ]
+
+    if binary_path is None:
+        binary_path = (
+            runner.which("corvus-admin")
+            if user_service
+            else "/usr/local/bin/corvus-admin"
+        )
+    if binary_path is None or not Path(binary_path).is_absolute():
+        raise ValueError(
+            "install corvus-admin on the target or pass an absolute --binary-path"
+        )
+    runner.run(["test", "-x", binary_path], sudo=not user_service)
+    runner.run(["systemd-analyze", "calendar", "--", on_calendar], capture=True)
+    config_name = "corvus-task-cleanup.database"
+    runner.mkdir_p(unit_dir, mode=0o755, sudo=not user_service)
+    runner.copy_bytes(
+        database.encode(),
+        f"{unit_dir}/{config_name}",
+        mode=0o600,
+        sudo=not user_service,
+    )
+    config_path = f"{unit_dir}/{config_name}"
+    if config_path.startswith("~/"):
+        config_path = "%h/" + config_path[2:]
+    binary_arg = json.dumps(
+        binary_path.replace("%", "%%").replace("$", "$$"), ensure_ascii=False
+    )
+    database_arg = json.dumps(config_path, ensure_ascii=False)
+    paths = [
+        systemd_mod.install_unit(
+            runner,
+            component=component,
+            mode=mode,
+            content=systemd_mod.render_unit(
+                component,
+                mode=mode,
+                binary_path=binary_arg,
+                older_than=older_than,
+                on_calendar=on_calendar,
+                database_file=database_arg,
+            ),
+        )
+        for component in components
+    ]
+    systemd_mod.daemon_reload(runner, mode=mode)
+    systemd_mod.enable_now(
+        runner, unit=systemd_mod.unit_filename("task-cleanup-timer"), mode=mode
+    )
+    return paths
+
+
 def _resolve_binary_path(
     runner: Runner,
     component: str,
@@ -553,7 +635,7 @@ def _default_database(runner: Runner, mode: systemd_mod.InstallMode) -> str:
     if mode == "system":
         return SYSTEM_DATABASE_PATH
     result = runner.run(
-        ["sh", "-lc", 'printf %s "$HOME/.local/share/corvus/corvus.db"'],
+        ["sh", "-lc", f'printf %s "$HOME{USER_DATABASE_PATH[1:]}"'],
         capture=True,
         sudo=False,
     )

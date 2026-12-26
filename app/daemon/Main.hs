@@ -211,7 +211,7 @@ main = do
       Nothing -> logInfoN "TLS disabled (--no-tls); TCP listener and dials are plaintext"
 
     logInfoN "Running startup tasks..."
-    liftIO $ handleStartup state' 30
+    liftIO $ handleStartup state'
 
     let shutdownHandler = atomically $ writeTVar (ssShutdownFlag state') True
     _ <- liftIO $ installHandler sigTERM (Catch shutdownHandler) Nothing

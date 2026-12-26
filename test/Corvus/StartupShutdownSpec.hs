@@ -40,7 +40,7 @@ spec = sequential $ withTestDb $ do
       pool <- getDbPool
       tempDir <- getTempDir
       state <- liftIO $ createTestServerState pool tempDir
-      liftIO $ handleStartup state 30
+      liftIO $ handleStartup state
 
       -- Verify the stale task was marked as error
       then_ $ do
@@ -67,7 +67,7 @@ spec = sequential $ withTestDb $ do
       pool <- getDbPool
       tempDir <- getTempDir
       state <- liftIO $ createTestServerState pool tempDir
-      liftIO $ handleStartup state 30
+      liftIO $ handleStartup state
 
       then_ $ do
         -- Running, Starting, Paused VMs survived; statuses unchanged.
@@ -97,7 +97,7 @@ spec = sequential $ withTestDb $ do
       pool <- getDbPool
       tempDir <- getTempDir
       state <- liftIO $ createTestServerState pool tempDir
-      liftIO $ handleStartup state 30
+      liftIO $ handleStartup state
 
       then_ $ do
         networks <- runDb $ selectList ([] :: [Filter Network]) []
@@ -111,7 +111,7 @@ spec = sequential $ withTestDb $ do
       pool <- getDbPool
       tempDir <- getTempDir
       state <- liftIO $ createTestServerState pool tempDir
-      liftIO $ handleStartup state 30
+      liftIO $ handleStartup state
 
       then_ $ do
         tasks <- runDb $ selectList [TaskCommand ==. "startup", TaskResult ==. TaskSuccess] []
@@ -123,34 +123,51 @@ spec = sequential $ withTestDb $ do
             liftIO $ taskClientName t `shouldBe` "system"
           _ -> pure ()
 
-    testCase "deletes old task entries" $ do
-      given $ do
-        now <- liftIO getCurrentTime
-        let oldTime = addUTCTime (-(100 * 86400)) now -- 100 days ago
-        _ <-
-          runDb $
-            insert
-              Task
-                { taskParent = Nothing
-                , taskStartedAt = oldTime
-                , taskFinishedAt = Just oldTime
-                , taskSubsystem = SubVm
-                , taskEntityId = Nothing
-                , taskEntityName = Nothing
-                , taskCommand = "old-task"
-                , taskResult = TaskSuccess
-                , taskMessage = Nothing
-                , taskClientName = "system"
-                }
-        pure ()
+    testCase "preserves expired task history" $ do
+      now <- liftIO getCurrentTime
+      let task parent days command =
+            let startedAt = addUTCTime (negate days * 86400) now
+             in Task
+                  { taskParent = parent
+                  , taskStartedAt = startedAt
+                  , taskFinishedAt = Just startedAt
+                  , taskSubsystem = SubVm
+                  , taskEntityId = Nothing
+                  , taskEntityName = Nothing
+                  , taskCommand = command
+                  , taskResult = TaskSuccess
+                  , taskMessage = Nothing
+                  , taskClientName = "system"
+                  }
+      (expired, retained) <- runDb $ do
+        root <- insert $ task Nothing 366 "expired-root"
+        child <- insert $ task (Just root) 364 "newer-child"
+        grandchild <- insert $ task (Just child) 0 "newer-grandchild"
+        recentRoot <- insert $ task Nothing 364 "recent-root"
+        -- A backwards wall-clock adjustment can make a subtask appear older.
+        oldBranch <- insert $ task (Just recentRoot) 366 "expired-branch"
+        branchChild <- insert $ task (Just oldBranch) 360 "branch-child"
+        sibling <- insert $ task (Just recentRoot) 100 "recent-sibling"
+        pure
+          ( [root, child, grandchild, oldBranch, branchChild]
+          , [(recentRoot, Nothing), (sibling, Just recentRoot)]
+          )
 
       pool <- getDbPool
       tempDir <- getTempDir
       state <- liftIO $ createTestServerState pool tempDir
-      liftIO $ handleStartup state 30 -- 30 day retention
-      then_ $ do
-        oldTasks <- runDb $ selectList [TaskCommand ==. "old-task"] []
-        liftIO $ length oldTasks `shouldBe` 0
+      let checkHistory = do
+            expiredTasks <- runDb $ mapM get expired
+            kept <- runDb $ mapM (get . fst) retained
+            liftIO $ map isJust expiredTasks `shouldBe` replicate (length expired) True
+            liftIO $ map (fmap taskParent) kept `shouldBe` map (Just . snd) retained
+
+      liftIO $ handleStartup state
+      checkHistory
+      liftIO $ handleStartup state
+      checkHistory
+      startups <- runDb $ selectList [TaskCommand ==. "startup"] []
+      liftIO $ map (taskResult . entityVal) startups `shouldBe` [TaskSuccess, TaskSuccess]
 
   describe "handleGracefulShutdown" $ do
     testCase "marks running tasks as error" $ do

@@ -69,7 +69,7 @@ currentSchemaVersion :: Int
 -- drive.disk_image_id nullable to represent a CD-ROM drive with no
 -- media (ejected tray). Version 4 adds daemon-owned VM lifecycle fence
 -- tokens for cold-start/reset races.
-currentSchemaVersion = 16
+currentSchemaVersion = 17
 
 data DatabaseConfig = DatabaseConfig
   { dcEngine :: !DatabaseEngine
@@ -241,8 +241,11 @@ writeSchemaVersion version = do
 
 -- | Used only for an empty database, never to reconcile an existing schema.
 createCurrentSchema :: (MonadIO m) => DatabaseEngine -> ReaderT SqlBackend m ()
-createCurrentSchema DatabaseSqlite = runSqliteMigrations
-createCurrentSchema DatabasePostgresql = runMigration migrateAll
+createCurrentSchema engine = do
+  case engine of
+    DatabaseSqlite -> runSqliteMigrations
+    DatabasePostgresql -> runMigration migrateAll
+  rawExecute "CREATE INDEX task_parent_idx ON task(parent)" []
 
 runSqliteMigrations :: (MonadIO m) => ReaderT SqlBackend m ()
 runSqliteMigrations = do

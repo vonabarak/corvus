@@ -50,7 +50,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 from corvus_test_harness import Crv, HostBinary, ImageReady
@@ -600,6 +600,42 @@ class TestAdminDeployAndRegister(IntegrationTestCase):
             f"bind port not in output: {result.stdout!r}"
         )
         assert "corvus-web.service" in _stdout_text(result)
+
+    def test_deploy_task_cleanup_installs_units(self) -> None:
+        database = str(PurePosixPath(self._subdir()) / "history.db")
+        command = (
+            f"corvus-admin deploy task-cleanup local --user-service --database {database} "
+            f"--older-than 90d --on-calendar '*-*-* 04:15:00'"
+        )
+        service = "corvus-task-cleanup.service"
+        timer = "corvus-task-cleanup.timer"
+        config = "$HOME/.config/systemd/user/corvus-task-cleanup.database"
+        _shrun(self.node, command + " --dry-run")
+        _shrun(
+            self.node,
+            f"test ! -e $HOME/.config/systemd/user/{service} && test ! -e $HOME/.config/systemd/user/{timer}",
+        )
+        _shrun(self.node, command)
+        _shrun(
+            self.node,
+            f"systemctl --user is-enabled {timer} && systemctl --user is-active {timer}",
+        )
+        service_text = _stdout_text(
+            _shrun(self.node, f"systemctl --user cat {service}")
+        )
+        timer_text = _stdout_text(_shrun(self.node, f"systemctl --user cat {timer}"))
+        assert "Type=oneshot" in service_text
+        assert "task cleanup 90d" in service_text
+        assert "OnCalendar=*-*-* 04:15:00" in timer_text
+        assert "Persistent=true" in timer_text
+        assert (
+            _stdout_text(
+                _shrun(self.node, f"systemctl --user show {timer} -p Triggers --value")
+            ).strip()
+            == service
+        )
+        assert _stdout_text(_shrun(self.node, f"stat -c %a {config}")).strip() == "600"
+        assert _stdout_text(_shrun(self.node, f"cat {config}")).strip() == database
 
 
 # ---------------------------------------------------------------------------

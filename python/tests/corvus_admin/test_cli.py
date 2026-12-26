@@ -6,10 +6,17 @@ test_ca / test_deploy."""
 
 from __future__ import annotations
 
+from importlib.metadata import version
 from pathlib import Path
 
 from click.testing import CliRunner
 from corvus_admin import cli
+
+
+def test_version_reports_installed_corvus_version() -> None:
+    result = CliRunner().invoke(cli.main, ["--version"], prog_name="corvus-admin")
+    assert result.exit_code == 0, result.output
+    assert result.output == f"corvus-admin, version {version('corvus')}\n"
 
 
 def test_init_creates_ca_and_emits_admin_cert(tmp_path: Path, xdg_home: Path) -> None:

@@ -31,7 +31,7 @@ from corvus_admin import (
     store,
 )
 from corvus_admin import systemd as systemd_mod
-from corvus_admin.runner import LocalRunner
+from corvus_admin.runner import LocalRunner, RunnerError
 
 
 class QuickstartError(RuntimeError):
@@ -129,7 +129,7 @@ def _has_uri_scheme(database: str) -> bool:
 
 
 def _default_database() -> str:
-    return str(Path.home() / ".local" / "share" / "corvus" / "corvus.db")
+    return str(Path(deploy.USER_DATABASE_PATH).expanduser())
 
 
 def _prepare_sqlite_database(database: str) -> None:
@@ -163,6 +163,8 @@ def run(
     name = node_name or _default_node_name()
     base = base_path or _default_base_path()
     database_value = database or _default_database()
+    if database_value != ":memory:" and not _has_uri_scheme(database_value):
+        database_value = str(Path(database_value).expanduser().resolve())
 
     # ------------------------------------------------------------------
     # 1. Detect privesc + binaries
@@ -378,6 +380,19 @@ def run(
         log(
             f"Node {name} registered but healthcheck did not arrive within {healthcheck_timeout}s. Check `journalctl --user -u corvus-nodeagent`."
         )
+
+    if database_value == ":memory:":
+        log("Skipping scheduled task cleanup because the database is in memory.")
+    else:
+        try:
+            units_installed.extend(
+                deploy.deploy_task_cleanup(
+                    runner, database=database_value, user_service=True
+                )
+            )
+        except (RunnerError, ValueError) as exc:
+            raise QuickstartError(f"task cleanup deployment failed: {exc}") from exc
+        log("Enabled nightly task history cleanup.")
 
     return QuickstartResult(
         node_name=name,

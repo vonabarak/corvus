@@ -33,6 +33,7 @@ import getpass
 import json
 import sys
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
 from pathlib import Path
 
 import click
@@ -42,6 +43,7 @@ from corvus_admin import (
     ca,
     deploy,
     store,
+    task_cleanup,
 )
 from corvus_admin import (
     quickstart as quickstart_mod,
@@ -196,7 +198,7 @@ def _resolve_store(ca_dir: Path | None) -> store.AdminStore:
 
 
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
-@click.version_option(package_name="corvus-admin")
+@click.version_option(package_name="corvus")
 def main() -> None:
     """Manage Corvus mTLS material from the admin workstation."""
 
@@ -403,6 +405,99 @@ def deploy_group() -> None:
 # click registers the command under the function's name; rename
 # so the public verb stays ``deploy``.
 main.add_command(deploy_group, name="deploy")
+
+
+@main.group("task")
+def task_group() -> None:
+    """Manage stored task history."""
+
+
+@task_group.command("cleanup")
+@click.argument("period")
+@click.option(
+    "--database",
+    help=f"SQLite file path or PostgreSQL URL. Default: {deploy.USER_DATABASE_PATH}.",
+)
+@click.option(
+    "--system-service",
+    is_flag=True,
+    help=f"Use {deploy.SYSTEM_DATABASE_PATH} as the default database path.",
+)
+@click.option(
+    "--database-file", type=click.Path(dir_okay=False, path_type=Path), hidden=True
+)
+def cleanup_tasks(
+    period: str, database: str | None, system_service: bool, database_file: Path | None
+) -> None:
+    """Delete task history older than PERIOD (such as 90d or 1y).
+
+    \b
+    SQLite:
+      corvus-admin task cleanup 28d --database /path/to/corvus.db
+
+    \b
+    PostgreSQL:
+      corvus-admin task cleanup 28d --database 'postgresql://corvus@localhost/corvus'
+    """
+    if database is not None and database_file is not None:
+        raise click.UsageError("use either --database or --database-file")
+    try:
+        if database_file is not None:
+            database = database_file.read_text(encoding="utf-8")
+        if database is None:
+            default_path = Path(
+                deploy.SYSTEM_DATABASE_PATH
+                if system_service
+                else deploy.USER_DATABASE_PATH
+            ).expanduser()
+            if not default_path.is_file():
+                raise click.ClickException(
+                    f"Default database file not found: {default_path}. "
+                    f"Use --database to specify a SQLite path or PostgreSQL URL."
+                )
+            database = str(default_path)
+        cutoff = datetime.now(timezone.utc).replace(
+            microsecond=0
+        ) - task_cleanup.retention(period)
+        click.echo(f"Cleaning up tasks started before {cutoff.isoformat()}")
+        deleted = task_cleanup.cleanup(database, cutoff)
+    except (ValueError, OverflowError, OSError, task_cleanup.CleanupError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Deleted {deleted} tasks.")
+
+
+@deploy_group.command("task-cleanup")
+@click.argument("target")
+@click.option("--database", required=True)
+@click.option("--user-service/--system-service", default=False)
+@click.option("--binary-path")
+@click.option("--older-than", default="1y", show_default=True)
+@click.option("--on-calendar", default="*-*-* 03:00:00", show_default=True)
+@_dry_run_option
+def deploy_task_cleanup(
+    target: str,
+    database: str,
+    user_service: bool,
+    binary_path: str | None,
+    older_than: str,
+    on_calendar: str,
+    dry_run: bool,
+) -> None:
+    """Install the task history cleanup service and timer."""
+    try:
+        units = deploy.deploy_task_cleanup(
+            for_target(target),
+            database=database,
+            user_service=user_service,
+            binary_path=binary_path,
+            older_than=older_than,
+            on_calendar=on_calendar,
+            dry_run=dry_run,
+        )
+    except (RunnerError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    for unit in units:
+        click.echo(f"{'Would install' if dry_run else 'Installed'} {unit}")
 
 
 @deploy_group.command("daemon")

@@ -1,0 +1,6 @@
+[Unit]
+Description=Clean up Corvus task history
+
+[Service]
+Type=oneshot
+ExecStart={{ binary_path }} task cleanup {{ older_than }} --database-file {{ database_file }}
